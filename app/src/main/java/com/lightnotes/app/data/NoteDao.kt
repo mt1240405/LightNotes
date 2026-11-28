@@ -40,6 +40,46 @@ interface NoteDao {
     @Query("SELECT * FROM notes WHERE deleted_at_utc IS NULL AND (title LIKE '%' || :query || '%' OR content LIKE '%' || :query || '%') ORDER BY isPinned DESC, updatedAt DESC")
     fun searchNotesLike(query: String): Flow<List<NoteEntity>>
 
+    // Lightweight ordered globalId queries for sliding-window handle index (zero body loading)
+    @Query("SELECT CASE WHEN global_id != '' THEN global_id ELSE uuid END FROM notes WHERE deleted_at_utc IS NULL AND isArchived = 0 ORDER BY isPinned DESC, updatedAt DESC")
+    fun observeActiveNoteIds(): Flow<List<String>>
+
+    @Query("SELECT CASE WHEN global_id != '' THEN global_id ELSE uuid END FROM notes WHERE deleted_at_utc IS NULL AND isFavorite = 1 ORDER BY isPinned DESC, updatedAt DESC")
+    fun observeFavoriteNoteIds(): Flow<List<String>>
+
+    @Query("SELECT CASE WHEN global_id != '' THEN global_id ELSE uuid END FROM notes WHERE deleted_at_utc IS NULL AND isArchived = 1 ORDER BY updatedAt DESC")
+    fun observeArchivedNoteIds(): Flow<List<String>>
+
+    @Query("SELECT CASE WHEN global_id != '' THEN global_id ELSE uuid END FROM notes WHERE deleted_at_utc IS NOT NULL ORDER BY deleted_at_utc DESC")
+    fun observeDeletedNoteIds(): Flow<List<String>>
+
+    @Query("SELECT CASE WHEN global_id != '' THEN global_id ELSE uuid END FROM notes WHERE deleted_at_utc IS NULL AND (folder_global_id = :folderGlobalId OR folderId = :folderId) ORDER BY isPinned DESC, updatedAt DESC")
+    fun observeNoteIdsByFolder(folderGlobalId: String, folderId: Long?): Flow<List<String>>
+
+    @Query("""
+        SELECT CASE WHEN notes.global_id != '' THEN notes.global_id ELSE notes.uuid END FROM notes
+        JOIN notes_fts ON notes.id = notes_fts.docid
+        WHERE notes_fts MATCH :query AND notes.deleted_at_utc IS NULL
+        ORDER BY (CASE WHEN LOWER(notes.title) LIKE '%' || LOWER(:rawQuery) || '%' THEN 0 ELSE 1 END), notes.isPinned DESC, notes.updatedAt DESC
+    """)
+    fun searchNoteIdsFts(query: String, rawQuery: String): Flow<List<String>>
+
+    @Query("""
+        SELECT CASE WHEN global_id != '' THEN global_id ELSE uuid END FROM notes
+        WHERE deleted_at_utc IS NULL AND (title LIKE '%' || :query || '%' OR content LIKE '%' || :query || '%')
+        ORDER BY (CASE WHEN LOWER(title) LIKE '%' || LOWER(:query) || '%' THEN 0 ELSE 1 END), isPinned DESC, updatedAt DESC
+    """)
+    fun searchNoteIdsLike(query: String): Flow<List<String>>
+
+    @Query("SELECT * FROM notes WHERE deleted_at_utc IS NULL AND isArchived = 0 ORDER BY isPinned DESC, updatedAt DESC LIMIT :limit")
+    suspend fun getInitialActiveNotes(limit: Int = 20): List<NoteEntity>
+
+    @Query("SELECT * FROM notes WHERE global_id IN (:globalIds)")
+    suspend fun getNotesByGlobalIds(globalIds: List<String>): List<NoteEntity>
+
+    @Query("SELECT * FROM notes WHERE uuid IN (:uuids)")
+    suspend fun getNotesByLegacyUuid(uuids: List<String>): List<NoteEntity>
+
     @Query("SELECT * FROM notes WHERE id = :id LIMIT 1")
     suspend fun getNoteById(id: Long): NoteEntity?
 

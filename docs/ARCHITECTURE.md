@@ -87,15 +87,17 @@ graph TD
 
 ### Layer 2: Core Domain & Logic
 * **Responsibility:** Platform-independent business logic, data models, search ranking, and text manipulation.
-* **Domain Models:**
+* **Domain Models & Primitive Handle Registry:**
   * `Note`: UUID `globalId`, `title`, `content` (canonical Markdown), `folderGlobalId`, `createdAtUtc`, `updatedAtUtc`, `isPinned`, `isFavorite`, `isArchived`, `deletedAtUtc` (tombstone), `schemaVersion`, `revision`, `syncState`.
+  * `NoteIdRegistry`: Thread-safe single-table bidirectional RAM registry backed solely by `androidx.collection.LongSparseArray<String>` (zero forward `HashMap`). Forward `String -> Long` interning computes a 64-bit FNV-1a hash directly over characters with linear probing (`h++`) and tombstone slots for safe eviction. Hot-path UI collections (`NotesAdapter.selectedNoteHandles`, `AdaptiveNoteCache` index & in-flight tracking) use `LongArray` and `androidx.collection.MutableLongSet` with zero boxing, resolving back to `String` `globalId`s only at Room, sync outbox, Intent, and backup/export boundaries.
+  * `AdaptiveNoteCache`: Velocity-adaptive sliding window payload cache backed by a flat `LongArray` handle index and `LongSparseArray<Note>`. Tracks scroll speed with a zero-allocation `4 x 500ms` (2-second) ring buffer (`SystemClock.uptimeMillis()`): expands from normal capacity (`30` notes, `20` prefetch) to burst capacity (`120` notes, `50` prefetch + UI progress bar) on fling spikes (`>= 1500 px/s`), and evicts top (`< firstVisible - 10`) / far bottom (`> lastVisible + 15`) payloads back down to `30` when 2-second velocity settles (`<= 400 px/s`).
   * `Folder`: UUID `globalId`, `name`, `color`, `createdAtUtc`, `updatedAtUtc`, `deletedAtUtc`, `revision`, `syncState`.
   * `SyncOutboxEvent`: Transactional mutation event for offline delta synchronization.
 * **Search Ranker:** Pure Kotlin title-weighted scoring algorithm prioritizing exact matches, title prefix matches, pinned items, and recency without NDK overhead.
 
 ### Layer 3: Storage & Persistence
-* **Responsibility:** SQLite database management, schema migrations, transactional atomicity, and FTS virtual table maintenance.
-* **Implementations:** `LocalNoteRepository` and `LocalFolderRepository` implement the core repository contracts and wrap all mutating operations in Room `@Transaction` blocks, guaranteeing that entity changes and outbox event insertions commit atomically.
+* **Responsibility:** SQLite database management, schema migrations, paginated ID/slice loading, transactional atomicity, and FTS virtual table maintenance.
+* **Implementations:** `LocalNoteRepository` and `LocalFolderRepository` implement the core repository contracts and wrap all mutating operations in Room `@Transaction` blocks, guaranteeing that entity changes and outbox event insertions commit atomically. `NoteDao` exposes lightweight ordered `globalId` `Flow<List<String>>` queries (`observeActiveNoteIds`, `observeFavoriteNoteIds`, `observeArchivedNoteIds`, `observeDeletedNoteIds`, `observeNoteIdsByFolder`, `searchNoteIdsFts`) mapped to `LongArray` handles plus batched `getNotesByGlobalIds(globalIds)` slice fetches on `Dispatchers.IO` so full note bodies are never bulk-loaded at startup.
 
 ### Layer 4: Platform Services
 * **Responsibility:** Android OS integration, hardware biometrics, DataStore preferences, and the native Sharesheet.
@@ -226,7 +228,7 @@ The database transitions from Room v2 to Room v3 non-destructively using a robus
 
 ## 6. Automated Test Coverage Matrix
 
-The codebase is backed by a 5-suite Robolectric + Espresso JVM test suite (`app/src/test/java/com/lightnotes/app/`):
+The codebase is backed by a 6-suite Robolectric + Espresso JVM test suite (`app/src/test/java/com/lightnotes/app/`):
 
 1. **`EditorRegressionTest.kt`:**
    * Plain-text typing and live text capture.
@@ -262,3 +264,8 @@ The codebase is backed by a 5-suite Robolectric + Espresso JVM test suite (`app/
 5. **`PerformanceBenchmarkTest.kt`:**
    * In-memory search ranking latency across 1,200 generated notes (< 100ms).
    * Large 5,000+ character Markdown document rendering performance (< 1000ms under CPU emulation).
+6. **`AdaptiveCacheAndRegistryTest.kt`:**
+   * `NoteIdRegistry` 64-bit FNV-1a round-trip across 500 IDs, deterministic linear-probe collision safety (`h` vs `h + 1`), and tombstone-safe eviction.
+   * `AdaptiveNoteCache` 2-second ring-buffer velocity spike expansion (`30 -> 120` capacity, `20 -> 50` prefetch) and burst loading state.
+   * Sustained 2-second slowdown eviction of top (`< firstVisible - 10`) and far bottom (`> lastVisible + 15`) payloads shrinking capacity back to `30` without altering the active handle index size.
+   * Room paginated `observeActiveNoteIds()` + `getNotesByGlobalIds()` slice loading verification.

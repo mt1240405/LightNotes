@@ -1,3 +1,6 @@
+> [!WARNING]
+> **Use Official Releases Only:** The `main` branch is under active development and may contain unfinished features or bugs. For daily use, always download the latest stable APK from the **Releases** page.
+
 <div align="center">
 
 # ⚡ LightNotes Lite
@@ -95,8 +98,10 @@ Share individual notes instantly in any format with zero heavy export libraries:
 * **AES-256-GCM Encrypted Archives (`.enotes`):** Passphrase-protected encrypted backups via standard `javax.crypto` (PBKDF2WithHmacSHA256, 10,000 iterations, 16-byte random salt, 12-byte IV).
 * **HeyTap / ColorOS Notes Importer:** Built-in 1-tap migration for users moving away from stock Realme/OPPO notes backups.
 
-### 🔍 SQLite FTS4 Full-Text Search
-* Fast as-you-type search powered by SQLite FTS4 and a pure Kotlin `SearchRanker` that scores exact title matches, title prefixes, and pinned notes strictly above body matches.
+### 🔍 SQLite FTS4 Full-Text Search & Velocity-Adaptive Sliding Window Cache
+* **Zero-Body Startup & Paginated Loading:** Home screen queries return lightweight ordered note IDs hashed via zero-allocation 64-bit FNV-1a into a single reverse `LongSparseArray<String>` registry (`NoteIdRegistry`) and stored in flat `LongArray` / `MutableLongSet` structures with zero boxing.
+* **Adaptive Windowing (`AdaptiveNoteCache`):** Holds 30 notes (20-note prefetch) during normal browsing, dynamically expands to 120 notes (50-note prefetch + subtle amber loading indicator) during high-velocity flings tracked via a zero-allocation 2-second ring buffer, and evicts off-screen top/bottom payloads back to 30 once settled.
+* **Fast FTS4 Search:** Instant search powered by SQLite FTS4 with title-prioritized ordering and pure Kotlin `SearchRanker`.
 
 ---
 
@@ -115,7 +120,8 @@ graph TD
     end
 
     subgraph Layer 2: Core Domain & Logic
-        Models["Domain Models (Note, Folder, SyncState, SyncOutboxEvent)"]
+        Models["Domain Models (Note, Folder, NoteIdRegistry, SyncOutboxEvent)"]
+        AdaptiveCache["AdaptiveNoteCache (Velocity-Adaptive Sliding Window)"]
         RepoInterfaces["Repository Contracts (NoteRepository, FolderRepository)"]
         SearchRanker["SearchRanker (Pure Kotlin Title-Weighted Scoring)"]
         EditHistory["EditHistoryManager (Bounded Coalescing Undo/Redo)"]

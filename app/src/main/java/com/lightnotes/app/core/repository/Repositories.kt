@@ -11,6 +11,14 @@ interface NoteRepository {
     fun observeFavoriteNotes(): Flow<List<Note>>
     fun observeNotesByFolder(folderGlobalId: String): Flow<List<Note>>
     fun searchNotes(query: String): Flow<List<Note>>
+    fun observeActiveNoteIds(): Flow<LongArray>
+    fun observeArchivedNoteIds(): Flow<LongArray>
+    fun observeDeletedNoteIds(): Flow<LongArray>
+    fun observeFavoriteNoteIds(): Flow<LongArray>
+    fun observeNoteIdsByFolder(folderGlobalId: String): Flow<LongArray>
+    fun searchNoteIds(query: String): Flow<LongArray>
+    suspend fun getInitialActiveNotes(limit: Int = 20): List<Note>
+    suspend fun getNotesByGlobalIds(globalIds: List<String>): List<Note>
     suspend fun getNoteByLocalId(localId: Long): Note?
     suspend fun getNoteByGlobalId(globalId: String): Note?
     suspend fun saveNote(note: Note): Note

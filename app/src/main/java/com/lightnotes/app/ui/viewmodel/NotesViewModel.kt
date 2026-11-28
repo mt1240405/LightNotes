@@ -1,10 +1,12 @@
 package com.lightnotes.app.ui.viewmodel
 
 import android.app.Application
+import androidx.collection.MutableLongSet
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.lightnotes.app.core.model.Folder
 import com.lightnotes.app.core.model.Note
+import com.lightnotes.app.core.model.NoteIdRegistry
 import com.lightnotes.app.core.repository.FolderRepository
 import com.lightnotes.app.core.repository.NoteRepository
 import com.lightnotes.app.storage.repository.LocalFolderRepository
@@ -49,27 +51,40 @@ class NotesViewModel @JvmOverloads constructor(
     val folders: StateFlow<List<Folder>> = folderRepository.observeAllFolders()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val notes: StateFlow<List<Note>> = combine(_filter, _searchQuery) { filter, query ->
+    val noteHandles: StateFlow<LongArray?> = combine(_filter, _searchQuery) { filter, query ->
         Pair(filter, query)
     }.flatMapLatest { (filter, query) ->
         if (query.isNotBlank()) {
-            noteRepository.searchNotes(query)
+            noteRepository.searchNoteIds(query)
         } else {
             when (filter.type) {
-                NotesFilterType.ALL -> noteRepository.observeActiveNotes()
-                NotesFilterType.FAVORITES -> noteRepository.observeFavoriteNotes()
-                NotesFilterType.ARCHIVE -> noteRepository.observeArchivedNotes()
-                NotesFilterType.TRASH -> noteRepository.observeDeletedNotes()
+                NotesFilterType.ALL -> noteRepository.observeActiveNoteIds()
+                NotesFilterType.FAVORITES -> noteRepository.observeFavoriteNoteIds()
+                NotesFilterType.ARCHIVE -> noteRepository.observeArchivedNoteIds()
+                NotesFilterType.TRASH -> noteRepository.observeDeletedNoteIds()
                 NotesFilterType.FOLDER -> {
                     if (filter.folderGlobalId != null) {
-                        noteRepository.observeNotesByFolder(filter.folderGlobalId)
+                        noteRepository.observeNoteIdsByFolder(filter.folderGlobalId)
                     } else {
-                        noteRepository.observeActiveNotes()
+                        noteRepository.observeActiveNoteIds()
                     }
                 }
             }
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    suspend fun loadInitialPage(limit: Int = 20): List<Note> {
+        return noteRepository.getInitialActiveNotes(limit)
+    }
+
+    suspend fun fetchNotesByGlobalIds(globalIds: List<String>): List<Note> {
+        return noteRepository.getNotesByGlobalIds(globalIds)
+    }
+
+    suspend fun resolveAndFetchNotes(handles: MutableLongSet): List<Note> {
+        val ids = NoteIdRegistry.resolveAll(handles)
+        return noteRepository.getNotesByGlobalIds(ids)
+    }
 
     fun setFilter(filter: NotesFilter) {
         _filter.value = filter
@@ -79,45 +94,44 @@ class NotesViewModel @JvmOverloads constructor(
         _searchQuery.value = query
     }
 
-    fun togglePin(globalId: String) {
+    fun togglePin(handles: MutableLongSet, onComplete: (pinned: Boolean, count: Int) -> Unit) {
+        val ids = NoteIdRegistry.resolveAll(handles)
         viewModelScope.launch {
-            noteRepository.togglePin(globalId)
+            val notes = noteRepository.getNotesByGlobalIds(ids)
+            val allPinned = notes.isNotEmpty() && notes.all { it.isPinned }
+            for (note in notes) {
+                if (note.isPinned == allPinned) {
+                    noteRepository.togglePin(note.globalId)
+                }
+            }
+            onComplete(!allPinned, notes.size)
         }
     }
 
-    fun toggleFavorite(globalId: String) {
+    fun moveToTrash(handles: MutableLongSet) {
+        val ids = NoteIdRegistry.resolveAll(handles)
         viewModelScope.launch {
-            noteRepository.toggleFavorite(globalId)
+            for (id in ids) {
+                noteRepository.moveToTrash(id)
+            }
         }
     }
 
-    fun moveToTrash(globalId: String) {
+    fun restoreFromTrash(handles: MutableLongSet) {
+        val ids = NoteIdRegistry.resolveAll(handles)
         viewModelScope.launch {
-            noteRepository.moveToTrash(globalId)
+            for (id in ids) {
+                noteRepository.restoreFromTrash(id)
+            }
         }
     }
 
-    fun restoreFromTrash(globalId: String) {
+    fun permanentlyDelete(handles: MutableLongSet) {
+        val ids = NoteIdRegistry.resolveAll(handles)
         viewModelScope.launch {
-            noteRepository.restoreFromTrash(globalId)
-        }
-    }
-
-    fun permanentlyDelete(globalId: String) {
-        viewModelScope.launch {
-            noteRepository.permanentlyDelete(globalId)
-        }
-    }
-
-    fun emptyTrash() {
-        viewModelScope.launch {
-            noteRepository.emptyTrash()
-        }
-    }
-
-    fun createFolder(name: String) {
-        viewModelScope.launch {
-            folderRepository.createFolder(name)
+            for (id in ids) {
+                noteRepository.permanentlyDelete(id)
+            }
         }
     }
 }

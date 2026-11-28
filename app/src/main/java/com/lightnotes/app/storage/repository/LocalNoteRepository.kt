@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.withTransaction
 import com.lightnotes.app.core.model.Folder
 import com.lightnotes.app.core.model.Note
+import com.lightnotes.app.core.model.NoteIdRegistry
 import com.lightnotes.app.core.model.OutboxStatus
 import com.lightnotes.app.core.model.SyncEntityType
 import com.lightnotes.app.core.model.SyncOperation
@@ -18,6 +19,7 @@ import com.lightnotes.app.data.SyncOutboxEntity
 import com.lightnotes.app.platform.DeviceIdentityProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
@@ -86,6 +88,65 @@ class LocalNoteRepository(
             val domainNotes = entities.map { it.toDomain() }
             SearchRanker.rankNotes(cleanQuery, domainNotes)
         }
+    }
+
+    override fun observeActiveNoteIds(): Flow<LongArray> =
+        noteDao.observeActiveNoteIds().map { NoteIdRegistry.internAll(it) }.flowOn(Dispatchers.IO)
+
+    override fun observeArchivedNoteIds(): Flow<LongArray> =
+        noteDao.observeArchivedNoteIds().map { NoteIdRegistry.internAll(it) }.flowOn(Dispatchers.IO)
+
+    override fun observeDeletedNoteIds(): Flow<LongArray> =
+        noteDao.observeDeletedNoteIds().map { NoteIdRegistry.internAll(it) }.flowOn(Dispatchers.IO)
+
+    override fun observeFavoriteNoteIds(): Flow<LongArray> =
+        noteDao.observeFavoriteNoteIds().map { NoteIdRegistry.internAll(it) }.flowOn(Dispatchers.IO)
+
+    override fun observeNoteIdsByFolder(folderGlobalId: String): Flow<LongArray> {
+        val folderId = folderGlobalId.toLongOrNull()
+        return noteDao.observeNoteIdsByFolder(folderGlobalId, folderId)
+            .map { NoteIdRegistry.internAll(it) }
+            .flowOn(Dispatchers.IO)
+    }
+
+    override fun searchNoteIds(query: String): Flow<LongArray> {
+        val cleanQuery = query.trim()
+        val flow = if (cleanQuery.isBlank()) {
+            noteDao.observeActiveNoteIds()
+        } else {
+            val ftsQuery = cleanQuery.replace(NON_ALNUM_REGEX, " ").trim()
+            if (ftsQuery.isNotEmpty()) {
+                val wildcardQuery = ftsQuery.split(WHITESPACE_REGEX).joinToString(" ") { "$it*" }
+                noteDao.searchNoteIdsFts(wildcardQuery, cleanQuery)
+            } else {
+                noteDao.searchNoteIdsLike(cleanQuery)
+            }
+        }
+        return flow.map { NoteIdRegistry.internAll(it) }.flowOn(Dispatchers.IO)
+    }
+
+    override suspend fun getInitialActiveNotes(limit: Int): List<Note> = withContext(Dispatchers.IO) {
+        noteDao.getInitialActiveNotes(limit).map { it.toDomain() }
+    }
+
+    override suspend fun getNotesByGlobalIds(globalIds: List<String>): List<Note> = withContext(Dispatchers.IO) {
+        if (globalIds.isEmpty()) return@withContext emptyList()
+        val result = ArrayList<Note>(globalIds.size)
+        for (chunk in globalIds.chunked(400)) {
+            val byGlobal = noteDao.getNotesByGlobalIds(chunk)
+            for (e in byGlobal) result.add(e.toDomain())
+            if (byGlobal.size < chunk.size) {
+                val foundIds = HashSet<String>(byGlobal.size * 2)
+                for (e in byGlobal) foundIds.add(e.globalId)
+                val missing = chunk.filter { !foundIds.contains(it) }
+                if (missing.isNotEmpty()) {
+                    for (e in noteDao.getNotesByLegacyUuid(missing)) {
+                        result.add(e.toDomain())
+                    }
+                }
+            }
+        }
+        result
     }
 
     override suspend fun getNoteByLocalId(localId: Long): Note? = withContext(Dispatchers.IO) {
@@ -194,6 +255,7 @@ class LocalNoteRepository(
             if (entity != null) {
                 noteDao.delete(entity)
                 noteDao.deleteFts(entity.id)
+                NoteIdRegistry.evictByGlobalId(globalId)
             }
         }
     }
@@ -203,6 +265,8 @@ class LocalNoteRepository(
             val trashed = noteDao.getAllNotesSync().filter { it.deletedAtUtc != null || it.isDeleted }
             for (note in trashed) {
                 noteDao.deleteFts(note.id)
+                val gid = note.globalId.ifBlank { note.uuid }
+                if (gid.isNotBlank()) NoteIdRegistry.evictByGlobalId(gid)
             }
             noteDao.emptyTrash()
         }
@@ -251,6 +315,9 @@ class LocalNoteRepository(
     }
 
     companion object {
+        private val NON_ALNUM_REGEX = Regex("[^a-zA-Z0-9_]")
+        private val WHITESPACE_REGEX = Regex("\\s+")
+
         @Volatile
         private var INSTANCE: LocalNoteRepository? = null
 
