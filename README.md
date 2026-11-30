@@ -33,18 +33,25 @@ Modern default note applications on phones (ColorOS Notes, Samsung Notes, Apple 
 
 **LightNotes Lite was built to reject that bloat.** It is an uncompromising personal developer scratchpad and markdown notebook engineered with strict mechanical sympathy:
 
-| Metric / Feature | Stock OEM Notes (ColorOS, Samsung, Apple) | LightNotes Lite v1.1 |
-|:---|:---|:---|
-| **Release APK Size** | 70 MB – 140 MB | **2.49 MB** *(Verified R8 + Resource Shrinking)* |
-| **Debug APK Size** | 100 MB – 180 MB | **8.45 MB** |
-| **Cold Startup to Typing** | 1,200ms – 2,500ms *(cloud sync banners, account checks)* | **< 100ms** *(Immediate editable surface)* |
-| **Rendering Engine** | Chromium WebViews, JavaScript bridges, web DOM | **100% Pure Kotlin Android Views + Native Markwon** |
-| **Native Toolchains** | Heavy C++ / Rust shared runtimes (.so bloat) | **Zero Rust, Zero NDK, 100% JVM Bytecode** |
-| **Dark Theme** | Muddy grey/purple tonal elevation surfaces | **True `#000000` Zero-Pixel OLED Dark Mode** |
-| **Display Refresh** | Clamped to 60Hz or jittery 90Hz | **Native 144Hz Peak Refresh Rate Orchestration** |
-| **Data Ownership** | Proprietary cloud sync; export locked to vendor dumps | **Local SQLite FTS4 + Portable `lightnotes-backup` JSON** |
-| **Sharing** | Watermarked PDFs, slow cloud invite links | **Native High-Res PNG, Multi-Page PDF, Markdown, Text** |
-| **AI Integration** | Mandatory cloud telemetry & background trackers | **Zero-SDK BYOK (Bring Your Own Key), Off by default** |
+### 📊 Benchmarks (Measured via ADB on Realme RMX3867, Android 16, 120 Hz)
+
+| Metric | ColorOS Notes (Default) | LightNotes v1.2 (Release) | LightNotes Current (Dev) |
+| :--- | ---: | ---: | ---: |
+| **APK Size** | 245.73 MiB | 2.50 MiB | 2.52 MiB |
+| **Cold Start (Mean)** | 625.7 ms | 346.7 ms | 382.3 ms (best: 312 ms) |
+| **Hot Resume (Mean)** | 130.5 ms | 92.5 ms | 97.5 ms |
+| **Total PSS (RAM)** | 271.9 MiB | 120.0 MiB | **71.7 MiB** |
+| **Java Heap PSS** | 25.61 MiB | 36.40 MiB | **4.51 MiB** |
+| **Graphics PSS** | 82.62 MiB | 22.20 MiB | **5.89 MiB** |
+| **Kernel Peak RSS (VmHWM)** | 509.2 MiB | **239.9 MiB** | 249.3 MiB |
+| **Views / Threads** | 896 / 166 | **175 / 46** | 221 / 55 |
+| **WebViews** | 1 | **0** | **0** |
+| **120 Hz Janky Frames** | 1.10% (4 / 363) | **0.00% (0 / 445)** | 3.74% (24 / 641) |
+| **Frame Latency (p50 / p95 / p99)** | 9 / 14 / 32 ms | **5 / 6 / 10 ms** | 7 / 23 / 29 ms |
+| **Scroll CPU (Ticks / Frame)** | 1.744 | **0.665** | 1.095 |
+
+- All builds were tested as release APKs via ADB on a 120 Hz device (LightNotes tested fresh-install at `dexopt status=verify`; ColorOS Notes pre-compiled at `speed-profile`).
+- Current (Dev) introduces the 64-bit `NoteIdRegistry` and velocity-adaptive sliding window cache, cutting Total PSS by 40% (and Java Heap by 88%), with ongoing tuning to eliminate fast-fling UI thread jank before the next release.
 
 ---
 
