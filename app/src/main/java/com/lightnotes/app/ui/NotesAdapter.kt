@@ -8,26 +8,24 @@ import android.view.ViewGroup
 import android.view.animation.PathInterpolator
 import androidx.collection.MutableLongSet
 import androidx.core.content.ContextCompat
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.lightnotes.app.R
-import com.lightnotes.app.core.cache.AdaptiveNoteCache
-import com.lightnotes.app.core.model.Note
-import com.lightnotes.app.core.model.NoteIdRegistry
+import com.lightnotes.app.core.model.NoteMetadata
 import com.lightnotes.app.databinding.ItemNoteCardBinding
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 class NotesAdapter(
-    private val noteCache: AdaptiveNoteCache,
-    private val onNoteClicked: (Long, View) -> Unit,
-    private val onNoteLongClicked: (Long) -> Boolean
-) : RecyclerView.Adapter<NotesAdapter.NoteViewHolder>() {
+    private val onNoteClicked: (NoteMetadata, View) -> Unit,
+    private val onNoteLongClicked: (NoteMetadata) -> Boolean
+) : ListAdapter<NoteMetadata, NotesAdapter.NoteViewHolder>(NoteMetadataDiffCallback()) {
 
     companion object {
         private val PRESS_INTERPOLATOR = PathInterpolator(0.3f, 0.0f, 0.1f, 1.0f)
         const val PAYLOAD_SELECTION = "selection"
-        const val PAYLOAD_DATA = "data"
     }
 
     var isSelectionMode: Boolean = false
@@ -40,51 +38,50 @@ class NotesAdapter(
             }
         }
 
-    val selectedNoteHandles = MutableLongSet()
+    val selectedNoteIds = MutableLongSet()
     var onSelectionChanged: ((count: Int) -> Unit)? = null
 
-    fun startSelection(handle: Long) {
-        if (handle == NoteIdRegistry.INVALID_HANDLE) return
-        selectedNoteHandles.clear()
-        selectedNoteHandles.add(handle)
+    fun startSelection(noteId: Long) {
+        selectedNoteIds.clear()
+        selectedNoteIds.add(noteId)
         if (!isSelectionMode) {
             isSelectionMode = true
         } else if (itemCount > 0) {
             notifyItemRangeChanged(0, itemCount, PAYLOAD_SELECTION)
         }
-        onSelectionChanged?.invoke(selectedNoteHandles.size)
+        onSelectionChanged?.invoke(selectedNoteIds.size)
     }
 
-    fun toggleSelection(handle: Long, position: Int) {
-        if (handle == NoteIdRegistry.INVALID_HANDLE) return
-        if (selectedNoteHandles.contains(handle)) {
-            selectedNoteHandles.remove(handle)
+    fun toggleSelection(noteId: Long, position: Int) {
+        if (selectedNoteIds.contains(noteId)) {
+            selectedNoteIds.remove(noteId)
         } else {
-            selectedNoteHandles.add(handle)
+            selectedNoteIds.add(noteId)
         }
         if (position in 0 until itemCount) {
             notifyItemChanged(position, PAYLOAD_SELECTION)
         }
-        onSelectionChanged?.invoke(selectedNoteHandles.size)
+        onSelectionChanged?.invoke(selectedNoteIds.size)
     }
 
-    fun selectAll(handles: LongArray) {
-        if (selectedNoteHandles.size == handles.size && handles.isNotEmpty()) {
-            selectedNoteHandles.clear()
+    fun selectAll() {
+        val total = currentList.size
+        if (selectedNoteIds.size == total && total > 0) {
+            selectedNoteIds.clear()
         } else {
-            selectedNoteHandles.clear()
-            for (h in handles) {
-                if (h != NoteIdRegistry.INVALID_HANDLE) selectedNoteHandles.add(h)
+            selectedNoteIds.clear()
+            for (item in currentList) {
+                selectedNoteIds.add(item.noteId)
             }
         }
         if (itemCount > 0) {
             notifyItemRangeChanged(0, itemCount, PAYLOAD_SELECTION)
         }
-        onSelectionChanged?.invoke(selectedNoteHandles.size)
+        onSelectionChanged?.invoke(selectedNoteIds.size)
     }
 
     fun clearSelection() {
-        selectedNoteHandles.clear()
+        selectedNoteIds.clear()
         if (isSelectionMode) {
             isSelectionMode = false
         } else if (itemCount > 0) {
@@ -92,8 +89,6 @@ class NotesAdapter(
         }
         onSelectionChanged?.invoke(0)
     }
-
-    override fun getItemCount(): Int = noteCache.size
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): NoteViewHolder {
         val binding = ItemNoteCardBinding.inflate(
@@ -108,19 +103,12 @@ class NotesAdapter(
     }
 
     override fun onBindViewHolder(holder: NoteViewHolder, position: Int) {
-        val handle = noteCache.handleAt(position)
-        val note = noteCache.getByHandle(handle)
-        if (note != null) {
-            holder.bind(handle, note)
-        } else {
-            holder.bindPlaceholder(handle)
-            noteCache.onMissingSlot(position)
-        }
+        holder.bind(getItem(position))
     }
 
     override fun onBindViewHolder(holder: NoteViewHolder, position: Int, payloads: MutableList<Any>) {
         if (payloads.isNotEmpty() && payloads.all { it == PAYLOAD_SELECTION }) {
-            holder.bindSelection(noteCache.handleAt(position))
+            holder.bindSelection(getItem(position).noteId)
         } else {
             onBindViewHolder(holder, position)
         }
@@ -172,68 +160,44 @@ class NotesAdapter(
             binding.cardNote.setOnClickListener {
                 val pos = bindingAdapterPosition
                 if (pos == RecyclerView.NO_POSITION) return@setOnClickListener
-                val handle = noteCache.handleAt(pos)
-                if (handle == NoteIdRegistry.INVALID_HANDLE) return@setOnClickListener
+                val item = getItem(pos)
                 if (isSelectionMode) {
-                    toggleSelection(handle, pos)
+                    toggleSelection(item.noteId, pos)
                 } else {
-                    onNoteClicked(handle, binding.cardNote)
+                    onNoteClicked(item, binding.cardNote)
                 }
             }
 
             binding.cardNote.setOnLongClickListener {
                 val pos = bindingAdapterPosition
                 if (pos == RecyclerView.NO_POSITION) return@setOnLongClickListener false
-                val handle = noteCache.handleAt(pos)
-                if (handle == NoteIdRegistry.INVALID_HANDLE) return@setOnLongClickListener false
+                val item = getItem(pos)
                 if (isSelectionMode) {
-                    toggleSelection(handle, pos)
+                    toggleSelection(item.noteId, pos)
                     true
                 } else {
-                    onNoteLongClicked(handle)
+                    onNoteLongClicked(item)
                 }
             }
         }
 
-        fun bind(handle: Long, note: Note) {
-            binding.tvNoteTitle.text = if (note.title.isNotBlank()) note.title else "Untitled Note"
+        fun bind(item: NoteMetadata) {
+            binding.tvNoteTitle.text = if (item.title.isNotEmpty()) item.title else "Untitled Note"
 
-            val preview = note.previewText
-            if (preview.isNotBlank()) {
+            if (item.preview.isNotEmpty()) {
                 binding.tvNotePreview.visibility = View.VISIBLE
-                binding.tvNotePreview.text = preview
+                binding.tvNotePreview.text = item.preview
             } else {
                 binding.tvNotePreview.visibility = View.GONE
             }
 
-            reusableDate.time = note.updatedAtUtc
+            reusableDate.time = item.updatedAt
             binding.tvNoteDate.text = dateFormat.format(reusableDate)
-            binding.ivPinnedBadge.visibility = if (note.isPinned) View.VISIBLE else View.GONE
+            binding.ivPinnedBadge.visibility = if (item.isPinned) View.VISIBLE else View.GONE
 
-            // Single-pass checklist count
-            val content = note.content
-            var unchecked = 0
-            var checked = 0
-            var i = 0
-            val len = content.length
-            while (i + 4 < len) {
-                if (content[i] == '-' && content[i + 1] == ' ' && content[i + 2] == '[' && content[i + 4] == ']') {
-                    val mark = content[i + 3]
-                    if (mark == ' ') {
-                        unchecked++
-                        i += 5
-                        continue
-                    } else if (mark == 'x' || mark == 'X') {
-                        checked++
-                        i += 5
-                        continue
-                    }
-                }
-                i++
-            }
-
-            val totalChecklist = unchecked + checked
+            val totalChecklist = item.checklistTotal
             if (totalChecklist > 0) {
+                val checked = item.checklistChecked
                 binding.layoutChecklistChip.visibility = View.VISIBLE
                 binding.tvChecklistProgress.text = "$checked/$totalChecklist"
                 if (checked == totalChecklist) {
@@ -249,16 +213,7 @@ class NotesAdapter(
                 binding.layoutChecklistChip.visibility = View.GONE
             }
 
-            bindSelection(handle)
-        }
-
-        fun bindPlaceholder(handle: Long) {
-            binding.tvNoteTitle.text = "Loading..."
-            binding.tvNotePreview.visibility = View.GONE
-            binding.tvNoteDate.text = ""
-            binding.ivPinnedBadge.visibility = View.GONE
-            binding.layoutChecklistChip.visibility = View.GONE
-            bindSelection(handle)
+            bindSelection(item.noteId)
         }
 
         fun cancelAnimations() {
@@ -267,9 +222,9 @@ class NotesAdapter(
             binding.cardNote.scaleY = 1.0f
         }
 
-        fun bindSelection(handle: Long) {
+        fun bindSelection(noteId: Long) {
             cancelAnimations()
-            val isSelected = selectedNoteHandles.contains(handle)
+            val isSelected = selectedNoteIds.contains(noteId)
             if (isSelectionMode) {
                 binding.ivSelectionCheck.visibility = View.VISIBLE
                 if (binding.layoutCardContent.paddingStart != pad38) {
@@ -294,6 +249,16 @@ class NotesAdapter(
                 binding.cardNote.strokeWidth = stroke1
                 binding.cardNote.strokeColor = borderColor
             }
+        }
+    }
+
+    class NoteMetadataDiffCallback : DiffUtil.ItemCallback<NoteMetadata>() {
+        override fun areItemsTheSame(oldItem: NoteMetadata, newItem: NoteMetadata): Boolean {
+            return oldItem.noteId == newItem.noteId
+        }
+
+        override fun areContentsTheSame(oldItem: NoteMetadata, newItem: NoteMetadata): Boolean {
+            return oldItem == newItem
         }
     }
 }

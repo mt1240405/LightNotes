@@ -10,6 +10,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 @Database(
     entities = [
         NoteEntity::class,
+        NoteMetadataEntity::class,
         NoteFtsEntity::class,
         FolderEntity::class,
         SyncOutboxEntity::class,
@@ -19,7 +20,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AttachmentEntity::class,
         TodoEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -241,6 +242,56 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `note_metadata` (
+                        `noteId` INTEGER NOT NULL,
+                        `globalId` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `preview` TEXT NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        `isPinned` INTEGER NOT NULL,
+                        `isFavorite` INTEGER NOT NULL,
+                        `isArchived` INTEGER NOT NULL,
+                        `deletedAtUtc` INTEGER,
+                        `folderId` INTEGER,
+                        `folderGlobalId` TEXT,
+                        `checklistChecked` INTEGER NOT NULL,
+                        `checklistTotal` INTEGER NOT NULL,
+                        PRIMARY KEY(`noteId`),
+                        FOREIGN KEY(`noteId`) REFERENCES `notes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_note_metadata_noteId` ON `note_metadata` (`noteId`)")
+                db.execSQL("""
+                    INSERT OR REPLACE INTO `note_metadata` (
+                        `noteId`, `globalId`, `title`, `preview`, `updatedAt`, `isPinned`, `isFavorite`,
+                        `isArchived`, `deletedAtUtc`, `folderId`, `folderGlobalId`, `checklistChecked`, `checklistTotal`
+                    )
+                    SELECT
+                        `id`,
+                        CASE WHEN `global_id` != '' THEN `global_id` ELSE `uuid` END,
+                        `title`,
+                        CASE
+                            WHEN instr(`content`, char(10)) > 0 AND instr(`content`, char(10)) <= 101
+                                THEN substr(`content`, 1, instr(`content`, char(10)) - 1)
+                            ELSE substr(`content`, 1, 100)
+                        END,
+                        `updatedAt`,
+                        `isPinned`,
+                        `isFavorite`,
+                        `isArchived`,
+                        CASE WHEN `deleted_at_utc` IS NOT NULL THEN `deleted_at_utc` WHEN `isDeleted` = 1 THEN `updatedAt` ELSE NULL END,
+                        `folderId`,
+                        `folder_global_id`,
+                        0,
+                        0
+                    FROM `notes`
+                """.trimIndent())
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -248,7 +299,15 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "light_notes_database"
                 )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addCallback(object : Callback() {
+                    override fun onOpen(db: SupportSQLiteDatabase) {
+                        super.onOpen(db)
+                        try {
+                            db.query("PRAGMA cache_size = -1024;").close()
+                        } catch (_: Exception) {}
+                    }
+                })
                 .fallbackToDestructiveMigrationOnDowngrade()
                 .build()
                 INSTANCE = instance
