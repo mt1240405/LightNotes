@@ -38,25 +38,25 @@ Modern default note applications on phones (ColorOS Notes, Samsung Notes, Apple 
 | Metric | ColorOS / Realme Notes (`v16.7.5`) | Moto Notes (`v36.00.05.32.1`) | LightNotes v1.2.0 (Release) | LightNotes Current (Dev) |
 | :--- | ---: | ---: | ---: | ---: |
 | **APK Size (`base.apk`)** | 245.73 MiB | 54.90 MiB | **2.50 MiB** | 2.52 MiB |
-| **Dataset Tested** | ~250 notes (`904 KB` DB) | 999 notes (`1.84 MiB` DB) | **2,394 notes** | ~2,000+ notes |
-| **Cold Start (Mean)** | 558.3 ms | 621.0 ms* | **421.3 ms** | 459.0 ms* |
-| **Hot Resume (Mean)** | 92.5 ms | 94.0 ms | **71.0 ms** | 88.5 ms |
-| **List Scroll Jank (120 Hz)** | 0.79% | **0.00%** | **0.00%** | 4.47% |
-| **List Scroll `≤ 8 ms` (120 Hz)** | 31.6% | 98.9% | **99.4%** | 66.1% |
-| **List Scroll Frame Times (p50/90/95/99)** | 9 / 12 / 14 / 24 ms | 5 / 6 / 6 / 9 ms | **5 / 5 / 6 / 8 ms** | 7 / 20 / 26 / 30 ms |
-| **List Scroll Combined PSS** | 292.2 MiB | 112.8 MiB (`:UI` + BG) | 129.7 MiB | **75.6 MiB** |
-| **In-Note Open & Scroll Jank** | 5.22% | 4.21% | **2.17%** | 2.64% |
-| **In-Note `≤ 8 ms` (120 Hz)** | 16.9% | 53.7% | **93.6%** | 90.6% |
-| **In-Note CPU (Ticks / Frame)** | 1.443 | 0.860 | 0.572 | **0.556** |
-| **In-Editor Combined PSS** | 332.9 MiB | 182.6 MiB (`:UI` + BG) | 103.8 MiB | **97.2 MiB** |
-| **Peak Kernel RSS (`VmHWM`, `:UI`)** | 582.5 MiB | 348.2 MiB | **231.3 MiB** | 234.0 MiB |
-| **Post-Close Retained PSS** | 305.6 MiB | 164.9 MiB (`:UI` + BG) | 100.4 MiB | **94.6 MiB** |
+| **Dataset Tested** | ~250 notes (`904 KB` DB) | 999 notes (`1.84 MiB` DB) | **2,394 notes** | **2,394 notes** |
+| **Cold Start (Mean)** | 558.3 ms | 621.0 ms* | **421.3 ms** | 459.0 ms |
+| **Hot Resume (Mean)** | 92.5 ms | 94.0 ms | **71.0 ms** | 81.5 ms |
+| **List Scroll Jank (120 Hz)** | 0.79% | **0.00%** | **0.00%** | 1.30% |
+| **List Scroll `≤ 8 ms` (120 Hz)** | 31.6% | 98.9% | **99.4%** | 83.3% |
+| **List Scroll Frame Times (p50/90/95/99)** | 9 / 12 / 14 / 24 ms | 5 / 6 / 6 / 9 ms | **5 / 5 / 6 / 8 ms** | 6 / 14 / 17 / 23 ms |
+| **List Scroll Combined PSS** | 292.2 MiB | 112.8 MiB (`:UI` + BG) | 129.7 MiB | **64.5 MiB** |
+| **In-Note Open & Scroll Jank** | 5.22% | 4.21% | **2.17%** | 2.34% |
+| **In-Note `≤ 8 ms` (120 Hz)** | 16.9% | 53.7% | **93.6%** | 89.6% |
+| **In-Note CPU (Ticks / Frame)** | 1.443 | 0.860 | 0.572 | **0.508** |
+| **In-Editor Combined PSS** | 332.9 MiB | 182.6 MiB (`:UI` + BG) | 103.8 MiB | **85.9 MiB** |
+| **Peak Kernel RSS (`VmHWM`, `:UI`)** | 582.5 MiB | 348.2 MiB | 231.3 MiB | **215.6 MiB** |
+| **Post-Close Retained PSS** | 305.6 MiB | 164.9 MiB (`:UI` + BG) | 100.4 MiB | **90.0 MiB** |
 | **Live WebViews / Peak Bitmaps** | 1 / 30 (32.94 MiB) | 1 / 8 (0.94 MiB) | **0 / 7 (1.29 MiB)** | **0 / 8 (0.99 MiB)** |
 
-- All builds were tested as non-debuggable Release APKs via identical ADB scripts on a Realme RMX3867 (Android 16, 120 Hz). LightNotes v1.2.0 and native ColorOS / Realme Notes ran at `dexopt: speed-profile`.
-- `*` Moto Notes (patched to remove Motorola framework dependencies for Realme compatibility; splits across `com.motorola.stylus` + `:UI`) and LightNotes Current (Dev) ran freshly installed at `dexopt: verify`.
+- All builds were tested as non-debuggable Release APKs via identical ADB scripts on a Realme RMX3867 (Android 16, 120 Hz). LightNotes v1.2.0, LightNotes Current (Dev), and native ColorOS / Realme Notes ran at `dexopt: speed-profile`.
+- `*` Moto Notes was patched to remove Motorola framework dependencies for Realme compatibility, runs at `dexopt: verify` (no `.prof` baseline profile), and splits across two processes (`com.motorola.stylus` + `:UI`).
 - In-note tests opened and scrolled 4 notes in LightNotes (Markwon Preview mode) and ColorOS Notes (Rich View), and 3 notes in Moto Notes (1 Checklist + 2 Journal).
-- LightNotes Current (Dev) cuts home-list PSS by 42% (`129.7 → 75.6 MiB`) and lowers in-editor PSS to `97.2 MiB` via `NoteIdRegistry` and sliding-window caching, with a lightweight `NoteCard` projection planned next to restore `0.00%` fast-fling jank.
+- LightNotes Current (Dev) cuts home-list PSS by 50% (`129.7 → 64.5 MiB`) and lowers in-editor PSS to `85.9 MiB` via `NoteIdRegistry` and sliding-window caching, with a lightweight `NoteCard` projection planned next to restore `0.00%` fast-fling jank.
 
 ---
 
