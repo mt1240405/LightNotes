@@ -1,4 +1,4 @@
-# LightNotes Lite — Repository Context
+# LightNotes — Repository Context
 
 ## Architecture & Invariants
 - **Schema & Sync (`AppDatabase`, Room v4):**

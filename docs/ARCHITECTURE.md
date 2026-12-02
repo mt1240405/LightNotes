@@ -1,5 +1,5 @@
-# LightNotes Lite — System Architecture Document
-**Target Version:** LightNotes Lite v1.2.1  
+# LightNotes — System Architecture Document
+**Target Version:** LightNotes v1.2.1  
 **Status:** Living Engineering Standard  
 **Architectural North Star:** *Local-first now. Sync-ready by design. Cloud when needed.*  
 **Product Core Promise:** *Open -> Write -> Read -> Share*
@@ -8,7 +8,7 @@
 
 ## 1. Architectural Philosophy & Overview
 
-LightNotes Lite is an ultra-fast, local-first technical notebook and developer scratchpad for Android. It eliminates heavy runtimes (zero Rust/Cargo, zero Node/JavaScript bridges, zero WebViews in the core editing and reading workflow) in favor of pure Kotlin/JVM, Android Views, Material 3 Expressive aesthetics, and native SQLite FTS4.
+LightNotes is an ultra-fast, local-first technical notebook and developer scratchpad for Android. It eliminates heavy runtimes (zero Rust/Cargo, zero Node/JavaScript bridges, zero WebViews in the core editing and reading workflow) in favor of pure Kotlin/JVM, Android Views, Material 3 Expressive aesthetics, and native SQLite FTS4.
 
 The system is decoupled into four strictly bounded logical layers:
 
@@ -207,14 +207,14 @@ The database transitions from Room v2 to Room v3 non-destructively using a robus
 * **Encrypted `.enotes` Archives:** `exportEncrypted`/`importEncrypted` wrap the UTF-8 JSON payload with `ENOTES1` magic bytes + 16-byte random salt + 12-byte IV + AES-256-GCM ciphertext (`PBKDF2WithHmacSHA256`, 10,000 iterations).
 * **Atomic Import:** `LocalNoteRepository.importNotes()` runs inside `db.withTransaction`, deduplicates folders by `globalId` or `name`, merges existing notes non-destructively (updating only when incoming `updatedAtUtc > existing.updatedAt`), populates `note_metadata` previews, and updates `notes_fts`.
 
-### 4.11 Batch Multi-Selection & Native ZIP Export Pipeline (`BatchExportHelper`)
+### 4.12 Batch Multi-Selection & Native ZIP Export Pipeline (`BatchExportHelper`)
 * **Contextual Selection:** Long-pressing any note card or tapping the selection icon activates multi-selection mode with custom amber checkmarks and tactile card borders.
 * **Zero Combined Merging:** To preserve note atomicity, notes are NEVER merged into a monolithic document. Instead, each selected note is rendered individually to a discrete file (`.md`, `.txt`, `.pdf` light/dark, or `.png`).
 * **Filename Deduplication & Sanitization:** Automatically scrubs illegal filesystem characters (`\ / : * ? " < > |`) and appends collision indices (`_2`, `_3`) for duplicate titles.
 * **Native Streaming ZIP:** Bundles all rendered files into `lightnotes_export_<timestamp>.zip` using `java.util.zip.ZipOutputStream` with temporary file cleanup in `finally`.
 * **Standard Sharesheet:** Shares the resulting `.zip` via `FileProvider` (`application/zip`) for seamless AirDrop, Bluetooth, Drive, or messaging transfers.
 
-### 4.12 Repository-Only Documentation & Settings Navigation
+### 4.13 Repository-Only Documentation & Settings Navigation
 * **Decoupled Assets:** The comprehensive user manual (`docs/USER_GUIDE.md`) resides strictly in repository documentation—completely excluded from APK assets to preserve the 2.50 MB binary footprint.
 * **Direct Link Navigation:** `SettingsActivity` provides direct external browser intents to view the User Guide and GitHub source code.
 
@@ -227,7 +227,7 @@ The database transitions from Room v2 to Room v3 non-destructively using a robus
 | **C++17 NDK / JNI Search** | Native compiler overhead, ABI bloat, slow build times | Pure Kotlin `SearchRanker` + SQLite FTS4 | ~2.5 MB |
 | **KaTeX & JLaTeXMath** | Bundled JS/CSS web assets, heavy formula engine | Clean native text & Markwon core | ~1.8 MB |
 | **Mermaid Diagram Engine** | Bundled `mermaid.html` WebView bridge | Plain code fences & diagrams | ~1.2 MB |
-| **AI Assistant Client** | Out of scope for a private local-first scratchpad | Minimal offline workflow | ~0.5 MB |
+| **AI Assistant Client** | Legacy heavy AI client pruned as out of scope | Replaced in `v1.2.1` with a ~15 KB zero-SDK `HttpURLConnection` + `org.json` BYOK client | ~0.5 MB |
 | **Developer Toolbox** | Niche formatting tools cluttering the editor | Clean lightweight scratchpad | ~0.4 MB |
 | **WebView PDF Exporter** | Heavy Chromium print compositor and custom CSS editor | Native plain text & `.md` share | ~1.1 MB |
 | **ZXing QR Codes** | Heavy barcode matrix generation libraries | Native Android Sharesheet | ~0.6 MB |

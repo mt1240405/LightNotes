@@ -3,16 +3,16 @@
 
 <div align="center">
 
-# ⚡ LightNotes Lite
+# ⚡ LightNotes
 
-### *The 2.49 MB Local-First Technical Notebook for Android*
+### *The 2.52 MiB Local-First Technical Notebook for Android*
 
 > **Open ➔ Write ➔ Read ➔ Share**  
 > *Local-first now. Sync-ready by design. Cloud when needed.*
 
 [![Android](https://img.shields.io/badge/Platform-Android%208.0%2B%20(API%2026%E2%80%9335)-3DDC84?style=flat-square&logo=android&logoColor=white)](https://developer.android.com)
 [![Release](https://img.shields.io/badge/Release-v1.2.1-FFB200?style=flat-square)](https://github.com/mt1240405/LightNotes/releases/tag/v1.2.1)
-[![APK Size](https://img.shields.io/badge/Release%20APK-2.5%20MB-00E676?style=flat-square)](https://github.com/mt1240405/LightNotes/releases/tag/v1.2.1)
+[![APK Size](https://img.shields.io/badge/Release%20APK-2.52%20MiB-00E676?style=flat-square)](https://github.com/mt1240405/LightNotes/releases/tag/v1.2.1)
 [![UI](https://img.shields.io/badge/UI-100%25%20Native%20Views%20%2B%20M3-000000?style=flat-square)](https://m3.material.io)
 [![Refresh Rate](https://img.shields.io/badge/Display-144Hz%20Peak-7C4DFF?style=flat-square)](#-key-features)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue?style=flat-square)](LICENSE)
@@ -27,11 +27,11 @@
 
 </div>
 
-## 💡 Why LightNotes Lite?
+## 💡 Why LightNotes?
 
 Modern default note applications on phones (ColorOS Notes, Samsung Notes, Apple Notes, Google Keep) have quietly transformed into bloated 70–140 MB web portals. They take 1.5–2.5 seconds to open, force you past cloud account banners, render through heavy Chromium WebViews, and lock your technical notes into proprietary formats.
 
-**LightNotes Lite was built to reject that bloat.** It is an uncompromising personal developer scratchpad and markdown notebook engineered with strict mechanical sympathy:
+**LightNotes was built to reject that bloat.** It is an uncompromising personal developer scratchpad and markdown notebook engineered with strict mechanical sympathy:
 
 ### 📊 Benchmarks (Measured via ADB on Realme RMX3867, Android 16, 120 Hz)
 
@@ -119,7 +119,7 @@ Share individual notes instantly in any format with zero heavy export libraries:
 
 ## 🏛️ System Architecture
 
-LightNotes Lite is organized into four strictly decoupled layers following a **Sync-Ready Local-First Architecture** (`notes` + `note_metadata` Room v4 split, lazy native Markwon preview, manual Kotlin dependency wiring, and zero custom native JNI).
+LightNotes is organized into four strictly decoupled layers following a **Sync-Ready Local-First Architecture** (`notes` + `note_metadata` Room v4 split, lazy native Markwon preview, manual Kotlin dependency wiring, and zero custom native JNI).
 
 > For the full 4-layer architecture diagram, database schema & migration details, and technical telemetry, read **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.  
 > For the 11-step synchronization specification (delta synchronization, CRDT LWW-element-set conflict resolution, and REST protocol design), read **[docs/SYNC_ARCHITECTURE.md](docs/SYNC_ARCHITECTURE.md)**.
@@ -128,11 +128,11 @@ LightNotes Lite is organized into four strictly decoupled layers following a **S
 
 ## 📦 Verified Build Footprint
 
-LightNotes Lite enforces a strict **Release APK budget under 10 MB**. Verified measurements with R8 code and resource shrinking:
+LightNotes enforces a strict **Release APK budget under 10 MB**. Verified measurements with R8 code and resource shrinking:
 
 | Variant | File | Size | Verification |
 |:---|:---|:---|:---|
-| **Release APK** | `app-release.apk` | **2.49 MB** (2,606,598 bytes) | **PASS (75% below 10 MB limit)** |
+| **Release APK** | `app-release.apk` | **2.52 MiB** (2,644,418 bytes) | **PASS (75% below 10 MB limit)** |
 | **Debug APK** | `app-debug.apk` | **8.45 MB** (8,860,672 bytes) | Clean unminified debug build |
 
 ### How 5+ MB of Bloat Was Eliminated:
@@ -147,7 +147,7 @@ LightNotes Lite enforces a strict **Release APK budget under 10 MB**. Verified m
 
 ## 🧪 Automated JVM Test Suite
 
-LightNotes Lite is covered by 5 automated Robolectric + Espresso JVM test suites:
+LightNotes is covered by 6 automated Robolectric + Espresso JVM test suites:
 
 ```powershell
 .\gradlew.bat testDebugUnitTest
@@ -158,6 +158,7 @@ LightNotes Lite is covered by 5 automated Robolectric + Espresso JVM test suites
 * `SyncOutboxAndMigrationTest.kt`: Non-destructive Room `MIGRATION_2_3` from v2 (100% data preservation, canonical table recreation, UUID backfilling) and transactional outbox event logging.
 * `BackupAndSecurityTest.kt`: JSON backup round-trip, AES-256-GCM `.enotes` encrypted archives, conflict safety, biometric authentication gate.
 * `PerformanceBenchmarkTest.kt`: Search latency across 1,200 notes (< 100ms) and large 5,000-character Markdown rendering benchmark.
+* `MetadataSplitAndLazyPreviewTest.kt`: `NoteMetadataEntity.computePreview` truncation, `MIGRATION_3_4` schema & backfill verification, atomic `@Transaction` DAO sync, and plain-text editor load vs. lazy Markwon Preview initialization.
 
 ---
 
@@ -175,7 +176,7 @@ cd LightNotes
 # Run JVM Unit Tests
 ./gradlew testDebugUnitTest
 
-# Build Optimized Release APK (2.49 MB)
+# Build Optimized Release APK (2.52 MiB)
 ./gradlew assembleRelease
 # Output: app/build/outputs/apk/release/app-release.apk
 
@@ -225,4 +226,4 @@ Backups are completely open, human-readable JSON files:
 
 ## 📄 License
 
-LightNotes Lite is open-source software licensed under the **[Apache License 2.0](LICENSE)**.
+LightNotes is open-source software licensed under the **[Apache License 2.0](LICENSE)**.

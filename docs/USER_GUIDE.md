@@ -100,5 +100,5 @@ The following issues are known in the current build and have not been fixed yet:
 - **Pinned Notes in Archive & Trash:** Pinned notes cannot be archived until unpinned first, and the **Pin** option still appears inside Archive and Trash folders where pinning should not apply.
 - **Restoring from Trash:** There is currently no **Restore** button inside a note when opened directly from the Trash folder (use multi-select **Restore** from the Trash list instead).
 - **Folders Toolbar & "Add to Folder":** Folders currently appear in a scrolling bar at the top instead of keeping 4 quick folders with a dedicated **View Folders** icon button in the top-right corner, and the folder list fails to load when tapping **Add to folder** inside a note.
-- **Undo History on Toolbar & AI Edits:** Formatting toolbar buttons and AI Assistant insertions do not currently register as undoable steps.
+- **Undo History on Formatting Toolbar:** Formatting toolbar buttons do not currently register as undoable steps.
 - **Formatting Toolbar Quirks:** The **Code Block** button does not insert a clean blank block with surrounding spacing, the **Numbered List** button only inserts `1.` instead of continuing the numbering, and the **Heading** button adds an extra space on every tap even when a heading `#` is already at the start of the line.
