@@ -48,10 +48,10 @@ Modern default note applications on phones (ColorOS Notes, Samsung Notes, Apple 
 | **Peak In-Editor PSS** | 290.7 MiB | 375.4 MiB (`:UI`) | **85.2 MiB** | 97.2 MiB |
 | **Peak Kernel RSS (VmHWM)** | 475.5 MiB | 549.7 MiB (`:UI`) | **234.0 MiB** | **234.0 MiB** |
 | **Post-Close Retained PSS** | 266.0 MiB | 211.7 MiB | 96.7 MiB | **94.6 MiB** |
-| **Live WebViews / Peak Bitmaps** | 1 / 30 (32.9 MiB) | 1–2 / 265 (149.4 MiB) | **0 / 6 (1.25 MiB)** | **0 / 8 (0.99 MiB)** |
+| **Live WebViews / Peak Bitmaps** | 1 / 30 (32.94 MiB) | 1–2 / 265 (149.4 MiB) | **0 / 6 (1.25 MiB)** | **0 / 8 (0.99 MiB)** |
 
-- All builds were tested as release APKs via ADB on a 120 Hz device (LightNotes and Moto Notes freshly installed at `dexopt status=verify`; ColorOS Notes pre-compiled at `speed-profile`).
-- `*` Moto Notes was tested with only 3 notes on its home grid (vs. a full database on LightNotes) and splits across two processes (`com.motorola.stylus` + `:UI`); its `:UI` process settled at 147.1 MiB PSS during a 174-second idle foreground trace.
+- All builds were tested as release APKs via ADB on a Realme RMX3867 (Android 16, 120 Hz). LightNotes and Moto Notes were freshly installed (`dexopt: verify`); ColorOS Notes was pre-compiled (`speed-profile`).
+- Database sizes during testing: LightNotes (~2,000 notes), ColorOS Notes (~250 notes), and `*` Moto Notes (3–10 notes; splits across `com.motorola.stylus` + `:UI`, settling at 147.1 MiB `:UI` PSS over a 174-second idle foreground trace).
 - LightNotes Current (Dev) cuts home-list PSS by 43% via `NoteIdRegistry` and sliding-window caching, with a lightweight `NoteCard` projection planned next to restore 0.00% fast-fling jank.
 
 ---
