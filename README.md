@@ -35,23 +35,24 @@ Modern default note applications on phones (ColorOS Notes, Samsung Notes, Apple 
 
 ### 📊 Benchmarks (Measured via ADB on Realme RMX3867, Android 16, 120 Hz)
 
-| Metric | ColorOS Notes (Default) | LightNotes v1.2 (Release) | LightNotes Current (Dev) |
-| :--- | ---: | ---: | ---: |
-| **APK Size** | 245.73 MiB | 2.50 MiB | 2.52 MiB |
-| **Cold Start (Mean)** | 625.7 ms | 346.7 ms | 382.3 ms (best: 312 ms) |
-| **Hot Resume (Mean)** | 130.5 ms | 92.5 ms | 97.5 ms |
-| **Total PSS (RAM)** | 271.9 MiB | 120.0 MiB | **71.7 MiB** |
-| **Java Heap PSS** | 25.61 MiB | 36.40 MiB | **4.51 MiB** |
-| **Graphics PSS** | 82.62 MiB | 22.20 MiB | **5.89 MiB** |
-| **Kernel Peak RSS (VmHWM)** | 509.2 MiB | **239.9 MiB** | 249.3 MiB |
-| **Views / Threads** | 896 / 166 | **175 / 46** | 221 / 55 |
-| **WebViews** | 1 | **0** | **0** |
-| **120 Hz Janky Frames** | 1.10% (4 / 363) | **0.00% (0 / 445)** | 3.74% (24 / 641) |
-| **Frame Latency (p50 / p95 / p99)** | 9 / 14 / 32 ms | **5 / 6 / 10 ms** | 7 / 23 / 29 ms |
-| **Scroll CPU (Ticks / Frame)** | 1.744 | **0.665** | 1.095 |
+| Metric | ColorOS Notes (`v16.7.5`) | Moto Notes (`v36.00.05.32.1`) | LightNotes v1.2 (Release) | LightNotes Current (Dev) |
+| :--- | ---: | ---: | ---: | ---: |
+| **APK Size** | 245.73 MiB | 54.90 MiB | **2.50 MiB** | 2.52 MiB |
+| **Cold Start (Mean)** | 639.7 ms | 586.5 ms | 482.3 ms | **459.0 ms** |
+| **Hot Resume (Mean)** | 117.5 ms | 107.5 ms | **74.5 ms** | 88.5 ms |
+| **List Scroll Jank (120 Hz)** | 0.56% | 0.00%* | **0.00%** | 4.47% |
+| **List Scroll Combined PSS** | 246.8 MiB | 94.3 MiB* | 132.3 MiB | **75.6 MiB** |
+| **In-Note Open & Scroll Jank** | 6.08% | 5.33% | **1.96%** | 2.64% |
+| **In-Note 120 Hz Compliance (≤ 8 ms)** | 17.5% | 51.3% | **90.8%** | 90.6% |
+| **In-Note CPU (Ticks / Frame)** | 1.775 | 0.963 | **0.516** | 0.556 |
+| **Peak In-Editor PSS** | 290.7 MiB | 375.4 MiB (`:UI`) | **85.2 MiB** | 97.2 MiB |
+| **Peak Kernel RSS (VmHWM)** | 475.5 MiB | 549.7 MiB (`:UI`) | **234.0 MiB** | **234.0 MiB** |
+| **Post-Close Retained PSS** | 266.0 MiB | 211.7 MiB | 96.7 MiB | **94.6 MiB** |
+| **Live WebViews / Peak Bitmaps** | 1 / 30 (32.9 MiB) | 1–2 / 265 (149.4 MiB) | **0 / 6 (1.25 MiB)** | **0 / 8 (0.99 MiB)** |
 
-- All builds were tested as release APKs via ADB on a 120 Hz device (LightNotes tested fresh-install at `dexopt status=verify`; ColorOS Notes pre-compiled at `speed-profile`).
-- Current (Dev) introduces the 64-bit `NoteIdRegistry` and velocity-adaptive sliding window cache, cutting Total PSS by 40% (and Java Heap by 88%), with ongoing tuning to eliminate fast-fling UI thread jank before the next release.
+- All builds were tested as release APKs via ADB on a 120 Hz device (LightNotes and Moto Notes freshly installed at `dexopt status=verify`; ColorOS Notes pre-compiled at `speed-profile`).
+- `*` Moto Notes was tested with only 3 notes on its home grid (vs. a full database on LightNotes) and splits across two processes (`com.motorola.stylus` + `:UI`); its `:UI` process settled at 147.1 MiB PSS during a 174-second idle foreground trace.
+- LightNotes Current (Dev) cuts home-list PSS by 43% via `NoteIdRegistry` and sliding-window caching, with a lightweight `NoteCard` projection planned next to restore 0.00% fast-fling jank.
 
 ---
 
