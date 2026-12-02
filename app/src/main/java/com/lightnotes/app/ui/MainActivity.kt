@@ -2,8 +2,6 @@ package com.lightnotes.app.ui
 
 import android.content.Intent
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.View
@@ -27,9 +25,8 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.SimpleItemAnimator
 import androidx.recyclerview.widget.StaggeredGridLayoutManager
 import com.lightnotes.app.R
-import com.lightnotes.app.core.cache.AdaptiveNoteCache
 import com.lightnotes.app.core.model.Folder
-import com.lightnotes.app.core.model.NoteIdRegistry
+import com.lightnotes.app.core.model.NoteMetadata
 import com.lightnotes.app.data.PreferencesRepository
 import com.lightnotes.app.databinding.ActivityMainBinding
 import com.lightnotes.app.export.BatchExportHelper
@@ -38,6 +35,7 @@ import com.lightnotes.app.ui.viewmodel.NotesFilter
 import com.lightnotes.app.ui.viewmodel.NotesFilterType
 import com.lightnotes.app.ui.viewmodel.NotesViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -45,7 +43,6 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.math.abs
 
 class MainActivity : AppCompatActivity() {
 
@@ -53,23 +50,11 @@ class MainActivity : AppCompatActivity() {
     private val viewModel: NotesViewModel by viewModels()
     private val prefsRepo by lazy { PreferencesRepository.getInstance(this) }
 
-    private lateinit var noteCache: AdaptiveNoteCache
     private lateinit var notesAdapter: NotesAdapter
     private lateinit var folderTabAdapter: FolderTabAdapter
 
     private var isGridView: Boolean = false // Linear list is default per Lite spec
     private var isAppUnlocked: Boolean = false
-
-    // Zero-allocation viewport bounds & 2s settle callback
-    private val staggeredFirst = IntArray(2)
-    private val staggeredLast = IntArray(2)
-    private var visibleFirst = 0
-    private var visibleLast = 0
-    private val settleHandler = Handler(Looper.getMainLooper())
-    private val settleRunnable = Runnable {
-        updateVisibleBounds()
-        noteCache.onScrollSettled(visibleFirst, visibleLast)
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -88,11 +73,6 @@ class MainActivity : AppCompatActivity() {
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         HighRefreshRateHelper.applyHighRefreshRate(this)
-    }
-
-    override fun onDestroy() {
-        settleHandler.removeCallbacks(settleRunnable)
-        super.onDestroy()
     }
 
     private fun checkAppLock() {
@@ -179,23 +159,10 @@ class MainActivity : AppCompatActivity() {
             LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
         binding.rvFolderTabs.adapter = folderTabAdapter
 
-        noteCache = AdaptiveNoteCache(
-            scope = lifecycleScope,
-            fetchNotesByIds = viewModel::fetchNotesByGlobalIds,
-            onRangeLoaded = { start, count ->
-                if (binding.rvNotes.isComputingLayout) {
-                    binding.rvNotes.post { notifyRangeSafe(start, count) }
-                } else {
-                    notifyRangeSafe(start, count)
-                }
-            }
-        )
-
         notesAdapter = NotesAdapter(
-            noteCache = noteCache,
-            onNoteClicked = { handle, _ -> openNoteEditor(handle) },
-            onNoteLongClicked = { handle ->
-                enterSelectionMode(handle)
+            onNoteClicked = { item, _ -> openNoteEditor(item) },
+            onNoteLongClicked = { item ->
+                enterSelectionMode(item.noteId)
                 true
             }
         )
@@ -205,56 +172,6 @@ class MainActivity : AppCompatActivity() {
         updateLayoutManager()
         (binding.rvNotes.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
         binding.rvNotes.adapter = notesAdapter
-        binding.rvNotes.addOnScrollListener(object : RecyclerView.OnScrollListener() {
-            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                if (dy == 0) return
-                updateVisibleBounds()
-                noteCache.onScrollDelta(abs(dy), visibleFirst, visibleLast, dy > 0)
-            }
-
-            override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
-                settleHandler.removeCallbacks(settleRunnable)
-                if (newState == RecyclerView.SCROLL_STATE_IDLE) {
-                    settleHandler.postDelayed(settleRunnable, 2000L)
-                }
-            }
-        })
-    }
-
-    private fun notifyRangeSafe(start: Int, count: Int) {
-        val total = notesAdapter.itemCount
-        if (start in 0 until total && count > 0) {
-            notesAdapter.notifyItemRangeChanged(start, minOf(count, total - start), NotesAdapter.PAYLOAD_DATA)
-        }
-    }
-
-    private fun updateVisibleBounds() {
-        when (val lm = binding.rvNotes.layoutManager) {
-            is LinearLayoutManager -> {
-                val first = lm.findFirstVisibleItemPosition()
-                val last = lm.findLastVisibleItemPosition()
-                if (first != RecyclerView.NO_POSITION) {
-                    visibleFirst = first
-                    visibleLast = maxOf(first, last)
-                }
-            }
-            is StaggeredGridLayoutManager -> {
-                lm.findFirstVisibleItemPositions(staggeredFirst)
-                lm.findLastVisibleItemPositions(staggeredLast)
-                var minFirst = Int.MAX_VALUE
-                var maxLast = 0
-                for (pos in staggeredFirst) {
-                    if (pos != RecyclerView.NO_POSITION && pos < minFirst) minFirst = pos
-                }
-                for (pos in staggeredLast) {
-                    if (pos != RecyclerView.NO_POSITION && pos > maxLast) maxLast = pos
-                }
-                if (minFirst != Int.MAX_VALUE) {
-                    visibleFirst = minFirst
-                    visibleLast = maxOf(minFirst, maxLast)
-                }
-            }
-        }
     }
 
     private fun updateLayoutManager() {
@@ -310,36 +227,18 @@ class MainActivity : AppCompatActivity() {
 
     private fun observeData() {
         lifecycleScope.launch {
-            launch {
-                val initialSlice = withContext(Dispatchers.IO) { viewModel.loadInitialPage(20) }
-                if (initialSlice.isNotEmpty() && viewModel.noteHandles.value == null) {
-                    noteCache.seedInitialPage(initialSlice)
-                    notesAdapter.notifyDataSetChanged()
-                    binding.layoutEmpty.visibility = View.GONE
-                }
-            }
-
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
-                    viewModel.noteHandles.collect { handles ->
-                        if (handles == null) return@collect
-                        updateVisibleBounds()
-                        noteCache.updateIndex(handles, visibleFirst, visibleLast)
-                        notesAdapter.notifyDataSetChanged()
-                        val count = handles.size
+                    viewModel.notesMetadata.collectLatest { items ->
+                        notesAdapter.submitList(items)
+                        val count = items.size
                         binding.tvNoteCount.text = "$count ${if (count == 1) "note" else "notes"}"
                         binding.layoutEmpty.visibility = if (count == 0) View.VISIBLE else View.GONE
                     }
                 }
 
                 launch {
-                    noteCache.isLoading.collect { loading ->
-                        binding.progressBurstLoading.visibility = if (loading) View.VISIBLE else View.GONE
-                    }
-                }
-
-                launch {
-                    viewModel.folders.collect { folders ->
+                    viewModel.folders.collectLatest { folders ->
                         updateFolderTabs(folders)
                     }
                 }
@@ -359,17 +258,14 @@ class MainActivity : AppCompatActivity() {
         folderTabAdapter.submitTabs(tabs)
     }
 
-    private fun openNoteEditor(handle: Long) {
-        val globalId = NoteIdRegistry.resolve(handle) ?: return
-        val localId = noteCache.getByHandle(handle)?.localId ?: 0L
+    private fun openNoteEditor(item: NoteMetadata) {
         val intent = Intent(this, NoteEditorActivity::class.java).apply {
-            putExtra(NoteEditorActivity.EXTRA_GLOBAL_ID, globalId)
-            putExtra(NoteEditorActivity.EXTRA_NOTE_ID, localId)
+            putExtra(NoteEditorActivity.EXTRA_NOTE_ID, item.noteId)
         }
         startActivity(intent)
     }
 
-    private fun enterSelectionMode(initialHandle: Long = NoteIdRegistry.INVALID_HANDLE) {
+    private fun enterSelectionMode(initialNoteId: Long = INVALID_NOTE_ID) {
         binding.toolbar.visibility = View.GONE
         binding.selectionToolbar.visibility = View.VISIBLE
         binding.searchContainer.visibility = View.GONE
@@ -384,11 +280,11 @@ class MainActivity : AppCompatActivity() {
             binding.btnPinSelected.contentDescription = "Pin Selected"
         }
 
-        if (initialHandle != NoteIdRegistry.INVALID_HANDLE) {
-            notesAdapter.startSelection(initialHandle)
+        if (initialNoteId != INVALID_NOTE_ID) {
+            notesAdapter.startSelection(initialNoteId)
         } else {
             notesAdapter.isSelectionMode = true
-            updateSelectionUi(notesAdapter.selectedNoteHandles.size)
+            updateSelectionUi(notesAdapter.selectedNoteIds.size)
         }
     }
 
@@ -421,11 +317,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handleSelectAll() {
-        notesAdapter.selectAll(noteCache.copyHandles())
+        notesAdapter.selectAll()
     }
 
     private fun handlePinSelected() {
-        val selected = notesAdapter.selectedNoteHandles
+        val selected = notesAdapter.selectedNoteIds
         if (selected.isEmpty()) return
         val isTrash = viewModel.filter.value.type == NotesFilterType.TRASH
         if (isTrash) {
@@ -444,7 +340,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handleDeleteSelected() {
-        val selected = notesAdapter.selectedNoteHandles
+        val selected = notesAdapter.selectedNoteIds
         if (selected.isEmpty()) return
         val selectedCount = selected.size
         val isTrash = viewModel.filter.value.type == NotesFilterType.TRASH
@@ -474,7 +370,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handleShareSelected() {
-        val selected = notesAdapter.selectedNoteHandles
+        val selected = notesAdapter.selectedNoteIds
         if (selected.isEmpty()) return
 
         val snapshot = MutableLongSet(selected.size).apply { addAll(selected) }
@@ -490,12 +386,12 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun performBatchExport(handlesSnapshot: MutableLongSet, format: BatchExportHelper.Format) {
+    private fun performBatchExport(idsSnapshot: MutableLongSet, format: BatchExportHelper.Format) {
         lifecycleScope.launch {
             try {
                 Toast.makeText(this@MainActivity, "Preparing ZIP export...", Toast.LENGTH_SHORT).show()
                 val zipFile = withContext(Dispatchers.IO) {
-                    val notes = viewModel.resolveAndFetchNotes(handlesSnapshot)
+                    val notes = viewModel.getNotesByIds(idsSnapshot)
                     val sharedDir = File(cacheDir, "shared_notes").apply { mkdirs() }
                     val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
                     val target = File(sharedDir, "lightnotes_export_$timestamp.zip")
@@ -521,6 +417,10 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this@MainActivity, "Export failed: ${e.message}", Toast.LENGTH_LONG).show()
             }
         }
+    }
+
+    companion object {
+        private const val INVALID_NOTE_ID = -1L
     }
 }
 

@@ -86,7 +86,11 @@ class NoteEditorActivity : AppCompatActivity() {
     private var selectedFolderGlobalId: String? = null
 
     private lateinit var editHistoryManager: EditHistoryManager
-    private val markdownEngine by lazy { MarkdownEngine.getInstance(this) }
+    private val markdownEngineLazy = lazy { MarkdownEngine.getInstance(this) }
+    private val markdownEngine: MarkdownEngine
+        get() = markdownEngineLazy.value
+
+    internal fun isMarkdownEngineInitialized(): Boolean = markdownEngineLazy.isInitialized()
     private val dateFormat = SimpleDateFormat("dd/MM/yyyy, h:mm a", Locale.getDefault())
 
     private var renderedRevision = 0L
@@ -956,26 +960,62 @@ class NoteEditorActivity : AppCompatActivity() {
     }
 
     private fun showAiResultDialog(resultText: String, isSelection: Boolean, selStart: Int, selEnd: Int) {
-        val replaceLabel = if (isSelection) "Replace Selection" else "Replace Note Content"
-        AlertDialog.Builder(this)
-            .setTitle("AI Result")
-            .setMessage(resultText)
-            .setPositiveButton(replaceLabel) { _, _ ->
-                if (isSelection && selStart in 0..selEnd) {
-                    binding.etNoteContent.text?.replace(selStart, selEnd, resultText)
-                } else {
-                    binding.etNoteContent.setText(resultText)
-                }
-                Toast.makeText(this, "Content updated", Toast.LENGTH_SHORT).show()
+        val dialogBinding = com.lightnotes.app.databinding.DialogAiResultBinding.inflate(layoutInflater)
+        dialogBinding.tvAiResultBody.text = resultText
+        dialogBinding.btnAiReplace.text = if (isSelection) "Replace Sel." else "Replace"
+
+        val maxScrollHeight = (resources.displayMetrics.heightPixels * 0.50f).toInt()
+        val scrollLp = dialogBinding.svAiResult.layoutParams as? androidx.constraintlayout.widget.ConstraintLayout.LayoutParams
+        if (scrollLp != null) {
+            scrollLp.matchConstraintMaxHeight = maxScrollHeight
+            dialogBinding.svAiResult.layoutParams = scrollLp
+        }
+
+        val dialog = AlertDialog.Builder(this)
+            .setView(dialogBinding.root)
+            .create()
+
+        dialogBinding.btnAiClose.setOnClickListener {
+            dialog.dismiss()
+        }
+
+        dialogBinding.btnAiCopy.setOnClickListener {
+            val clipboard = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("AI Result", resultText))
+            Toast.makeText(this, "Copied to clipboard", Toast.LENGTH_SHORT).show()
+            dialog.dismiss()
+        }
+
+        dialogBinding.btnAiReplace.setOnClickListener {
+            editHistoryManager.commitImmediateSnapshot()
+            if (isSelection && selStart in 0..selEnd) {
+                binding.etNoteContent.text?.replace(selStart, selEnd, resultText)
+            } else {
+                binding.etNoteContent.setText(resultText)
             }
-            .setNeutralButton("Append") { _, _ ->
-                val current = binding.etNoteContent.text.toString()
-                val updated = if (current.isBlank()) resultText else "$current\n\n$resultText"
-                binding.etNoteContent.setText(updated)
-                Toast.makeText(this, "Appended to note", Toast.LENGTH_SHORT).show()
-            }
-            .setNegativeButton("Dismiss", null)
-            .show()
+            editHistoryManager.commitImmediateSnapshot()
+            Toast.makeText(this, "Content updated", Toast.LENGTH_SHORT).show()
+            dialog.dismiss()
+        }
+
+        dialogBinding.btnAiAppend.setOnClickListener {
+            editHistoryManager.commitImmediateSnapshot()
+            val wrappedOutput = "\n---\n$resultText\n---\n"
+            val current = binding.etNoteContent.text?.toString().orEmpty()
+            val updated = "$current$wrappedOutput"
+            binding.etNoteContent.setText(updated)
+            binding.etNoteContent.setSelection(updated.length)
+            editHistoryManager.commitImmediateSnapshot()
+            Toast.makeText(this, "Appended to note", Toast.LENGTH_SHORT).show()
+            dialog.dismiss()
+        }
+
+        dialog.show()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.92f).toInt(),
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
     }
 
     private fun showMoveToFolderDialog(title: String, content: String) {
@@ -1053,9 +1093,15 @@ class NoteEditorActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        super.onDestroy()
         slashPopup?.dismiss()
         slashPopup = null
+        binding.tvNoteRendered.setOnTouchListener(null)
+        binding.tvNoteRendered.text = null
+        while (binding.layoutPreviewContainer.childCount > 1) {
+            binding.layoutPreviewContainer.removeViewAt(1)
+        }
+        searchMatches.clear()
         hideKeyboard()
+        super.onDestroy()
     }
 }

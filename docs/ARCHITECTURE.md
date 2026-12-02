@@ -1,5 +1,5 @@
 # LightNotes Lite — System Architecture Document
-**Target Version:** LightNotes Lite v1.2.0  
+**Target Version:** LightNotes Lite v1.2.1  
 **Status:** Living Engineering Standard  
 **Architectural North Star:** *Local-first now. Sync-ready by design. Cloud when needed.*  
 **Product Core Promise:** *Open -> Write -> Read -> Share*
@@ -24,18 +24,18 @@ graph TD
     end
 
     subgraph Layer 2: Core Domain & Services
-        NoteModel["Domain Models (Models.kt: Note, Folder, SyncState, SyncOutboxEvent)"]
+        NoteModel["Domain Models (Models.kt: Note, NoteMetadata, Folder, SyncState, SyncOutboxEvent)"]
         NoteRepoInterface["Repository Interfaces (Repositories.kt: NoteRepository, FolderRepository)"]
         SearchRanker["SearchRanker (Pure Kotlin Title-Weighted Ranking)"]
         EditHistoryMgr["EditHistoryManager (Bounded Undo/Redo)"]
-        MarkdownEng["MarkdownEngine (Native Markwon Core)"]
+        MarkdownEng["MarkdownEngine (Lazy Native Markwon Core)"]
     end
 
     subgraph Layer 3: Storage & Persistence
         LocalNoteRepo["LocalNoteRepository"]
         LocalFolderRepo["LocalFolderRepository"]
-        AppDb["AppDatabase (Room v3)"]
-        NoteDao["NoteDao"]
+        AppDb["AppDatabase (Room v4 + PRAGMA cache_size = -1024)"]
+        NoteDao["NoteDao (Abstract + @Transaction Sync)"]
         FolderDao["FolderDao"]
         SyncOutboxDao["SyncOutboxDao"]
         NotesFts["notes_fts (SQLite FTS4 Virtual Table)"]
@@ -87,17 +87,22 @@ graph TD
 
 ### Layer 2: Core Domain & Logic
 * **Responsibility:** Platform-independent business logic, data models, search ranking, and text manipulation.
-* **Domain Models & Primitive Handle Registry:**
+* **Domain Models & Metadata/Content Split (`v1.2.1`):**
   * `Note`: UUID `globalId`, `title`, `content` (canonical Markdown), `folderGlobalId`, `createdAtUtc`, `updatedAtUtc`, `isPinned`, `isFavorite`, `isArchived`, `deletedAtUtc` (tombstone), `schemaVersion`, `revision`, `syncState`.
-  * `NoteIdRegistry`: Thread-safe single-table bidirectional RAM registry backed solely by `androidx.collection.LongSparseArray<String>` (zero forward `HashMap`). Forward `String -> Long` interning computes a 64-bit FNV-1a hash directly over characters with linear probing (`h++`) and tombstone slots for safe eviction. Hot-path UI collections (`NotesAdapter.selectedNoteHandles`, `AdaptiveNoteCache` index & in-flight tracking) use `LongArray` and `androidx.collection.MutableLongSet` with zero boxing, resolving back to `String` `globalId`s only at Room, sync outbox, Intent, and backup/export boundaries.
-  * `AdaptiveNoteCache`: Velocity-adaptive sliding window payload cache backed by a flat `LongArray` handle index and `LongSparseArray<Note>`. Tracks scroll speed with a zero-allocation `4 x 500ms` (2-second) ring buffer (`SystemClock.uptimeMillis()`): expands from normal capacity (`30` notes, `20` prefetch) to burst capacity (`120` notes, `50` prefetch + UI progress bar) on fling spikes (`>= 1500 px/s`), and evicts top (`< firstVisible - 10`) / far bottom (`> lastVisible + 15`) payloads back down to `30` when 2-second velocity settles (`<= 400 px/s`).
+  * `NoteMetadata`: Lightweight home-list projection (`noteId`, `globalId`, `title`, `preview`, `updatedAt`, `isPinned`, `isFavorite`, `isArchived`, `deletedAtUtc`, `folderId`, `folderGlobalId`, `checklistChecked`, `checklistTotal`). Replaces the earlier `NoteIdRegistry` and `AdaptiveNoteCache` sliding-window cache, eliminating mid-scroll database queries and keeping `NotesAdapter` (`ListAdapter<NoteMetadata, NoteViewHolder>`) strictly zero-I/O and zero-parsing in `onBindViewHolder()`.
   * `Folder`: UUID `globalId`, `name`, `color`, `createdAtUtc`, `updatedAtUtc`, `deletedAtUtc`, `revision`, `syncState`.
   * `SyncOutboxEvent`: Transactional mutation event for offline delta synchronization.
+* **Dependency Wiring:** Strictly manual singleton wiring (`getInstance(context)`) with zero Hilt, Dagger, or Koin overhead, and zero custom native JNI/C++ libraries.
 * **Search Ranker:** Pure Kotlin title-weighted scoring algorithm prioritizing exact matches, title prefix matches, pinned items, and recency without NDK overhead.
 
 ### Layer 3: Storage & Persistence
-* **Responsibility:** SQLite database management, schema migrations, paginated ID/slice loading, transactional atomicity, and FTS virtual table maintenance.
-* **Implementations:** `LocalNoteRepository` and `LocalFolderRepository` implement the core repository contracts and wrap all mutating operations in Room `@Transaction` blocks, guaranteeing that entity changes and outbox event insertions commit atomically. `NoteDao` exposes lightweight ordered `globalId` `Flow<List<String>>` queries (`observeActiveNoteIds`, `observeFavoriteNoteIds`, `observeArchivedNoteIds`, `observeDeletedNoteIds`, `observeNoteIdsByFolder`, `searchNoteIdsFts`) mapped to `LongArray` handles plus batched `getNotesByGlobalIds(globalIds)` slice fetches on `Dispatchers.IO` so full note bodies are never bulk-loaded at startup.
+* **Responsibility:** SQLite database management, schema migrations (`MIGRATION_1_2`, `MIGRATION_2_3`, `MIGRATION_3_4`), transactional atomicity, and FTS virtual table maintenance.
+* **Two-Table Architecture (`notes` + `note_metadata`):**
+  * `NoteMetadataEntity` (`note_metadata`) links to `NoteEntity` (`notes.id`) via `ForeignKey.CASCADE` and a unique index (`index_note_metadata_noteId`).
+  * `NoteMetadataEntity.computePreview(content)` computes `preview` at write time (up to the first `\n` or 100 characters, whichever comes first) and counts `- [ ]` / `- [x]` checkboxes in a single pass.
+  * `NoteDao` is an `abstract class` whose `@Transaction` methods (`insert`, `update`, `delete`, `togglePinSync`, `toggleFavoriteSync`, `updateFolderSync`, `emptyTrash`) atomically keep `notes` and `note_metadata` in sync.
+  * `LocalNoteRepository` exposes `Flow<List<NoteMetadata>>` queries (`observeActiveMetadata`, `observeFavoriteMetadata`, `observeArchivedMetadata`, `observeDeletedMetadata`, `observeMetadataByFolder`, `searchMetadata`); `MainActivity` collects `NotesViewModel.notesMetadata` with `collectLatest` so superseded queries cancel immediately on search/folder/filter changes.
+  * `AppDatabase.Callback.onOpen` executes `PRAGMA cache_size = -1024;` to bound SQLite page cache memory to 1 MiB.
 
 ### Layer 4: Platform Services
 * **Responsibility:** Android OS integration, hardware biometrics, DataStore preferences, and the native Sharesheet.
@@ -132,11 +137,10 @@ The database transitions from Room v2 to Room v3 non-destructively using a robus
 
 ## 4. Note Editor Pipeline (`Open -> Write -> Read -> Share`)
 
-### 4.1 Non-Blocking Autosave Pipeline
-* Keystrokes directly mutate `etNoteTitle` and `etNoteContent`.
-* Changes immediately mark in-memory state dirty, increment `documentRevision`, and update word count.
-* A debounced coroutine (~400ms) persists the snapshot to Room on `Dispatchers.IO`.
-* On activity lifecycle transitions (`onPause`, `onStop`), pending changes are synchronously flushed via `viewModel.flushSync()`.
+### 4.1 Plain-Text Load, Lazy Markwon & Non-Blocking Autosave
+* `MainActivity` passes only `EXTRA_NOTE_ID` (`item.noteId`) when opening a note.
+* `NoteEditorActivity` loads the note body on `Dispatchers.IO` directly into plain-text `EditText` (`etNoteContent`) without initializing Markwon. `markdownEngineLazy` initializes Markwon only when `btnToggleMode` switches to Preview mode, and `onDestroy()` clears preview text/listeners/dynamic child views and `searchMatches`.
+* Keystrokes directly mutate `etNoteTitle` and `etNoteContent`, increment `documentRevision`, and trigger a debounced (~400ms) Room save on `Dispatchers.IO` (flushed synchronously via `viewModel.flushSync()` on `onPause`/`onStop`).
 
 ### 4.2 Bounded Undo/Redo (`EditHistoryManager`)
 * Coalesces rapid typing within a 450ms window to prevent ballooning memory.
@@ -196,7 +200,12 @@ The database transitions from Room v2 to Room v3 non-destructively using a robus
 * **Design Philosophy:** Minimal (~15 KB bytecode), zero external AI SDKs, off by default, 100% private.
 * **Architecture:** Communicates directly with user-configured OpenAI-compatible endpoints (`https://api.openai.com/v1/chat/completions`, OpenRouter, Groq, DeepSeek, or local Ollama/LM Studio) via standard `java.net.HttpURLConnection` and `org.json.JSONObject`.
 * **Security:** API key is stored locally in Jetpack DataStore preferences with zero telemetry.
-* **Actions:** One-tap `Summarize`, `Fix Grammar & Tone`, and `Format as Clean Markdown` with interactive preview dialog to Replace Selection, Replace Note, or Append.
+* **Actions & Restyled AI Result Dialog (`dialog_ai_result.xml`):** One-tap `Summarize`, `Fix Grammar & Tone`, and `Format as Clean Markdown`. Results render in a constrained scrollable `ScrollView` (`matchConstraintMaxHeight` capped at 50% of viewport height) with `Append`, `Replace`, and `Copy` pinned at the bottom and `✕` Close in the header. `Append` wraps the inserted AI output with horizontal dividers (`\n---\n<ai_output>\n---\n`), and both `Append` and `Replace` commit snapshots to `EditHistoryManager` so edits undo cleanly.
+
+### 4.11 Backup, Export & Import Serialization (`BackupService` & `LocalNoteRepository.importNotes`)
+* **Portable JSON (`lightnotes-backup` v1):** `BackupService.exportToJson` writes `format`, `version` (`1`), `exportedAt` (UTC ISO-8601), `folders[]` (`id`, `name`, `color`, `createdAt`), and `notes[]` (`id`, `title`, `content`, `createdAt`, `updatedAt`, `folder` name, `pinned`, `favorite`). `BackupService.parseFromJson` also accepts `archived`/`isArchived` and `deleted`/`isDeleted` and auto-creates missing single-level folders.
+* **Encrypted `.enotes` Archives:** `exportEncrypted`/`importEncrypted` wrap the UTF-8 JSON payload with `ENOTES1` magic bytes + 16-byte random salt + 12-byte IV + AES-256-GCM ciphertext (`PBKDF2WithHmacSHA256`, 10,000 iterations).
+* **Atomic Import:** `LocalNoteRepository.importNotes()` runs inside `db.withTransaction`, deduplicates folders by `globalId` or `name`, merges existing notes non-destructively (updating only when incoming `updatedAtUtc > existing.updatedAt`), populates `note_metadata` previews, and updates `notes_fts`.
 
 ### 4.11 Batch Multi-Selection & Native ZIP Export Pipeline (`BatchExportHelper`)
 * **Contextual Selection:** Long-pressing any note card or tapping the selection icon activates multi-selection mode with custom amber checkmarks and tactile card borders.
@@ -264,8 +273,48 @@ The codebase is backed by a 6-suite Robolectric + Espresso JVM test suite (`app/
 5. **`PerformanceBenchmarkTest.kt`:**
    * In-memory search ranking latency across 1,200 generated notes (< 100ms).
    * Large 5,000+ character Markdown document rendering performance (< 1000ms under CPU emulation).
-6. **`AdaptiveCacheAndRegistryTest.kt`:**
-   * `NoteIdRegistry` 64-bit FNV-1a round-trip across 500 IDs, deterministic linear-probe collision safety (`h` vs `h + 1`), and tombstone-safe eviction.
-   * `AdaptiveNoteCache` 2-second ring-buffer velocity spike expansion (`30 -> 120` capacity, `20 -> 50` prefetch) and burst loading state.
-   * Sustained 2-second slowdown eviction of top (`< firstVisible - 10`) and far bottom (`> lastVisible + 15`) payloads shrinking capacity back to `30` without altering the active handle index size.
-   * Room paginated `observeActiveNoteIds()` + `getNotesByGlobalIds()` slice loading verification.
+6. **`MetadataSplitAndLazyPreviewTest.kt`:**
+   * `NoteMetadataEntity.computePreview` truncation at first `\n` or 100 characters.
+   * End-to-end `MIGRATION_2_3` + `MIGRATION_3_4` schema validation, `index_note_metadata_noteId` creation, and `note_metadata` backfill from `notes`.
+   * Atomic `@Transaction` DAO sync (`insert`, `update`, `togglePinSync`, `toggleFavoriteSync`, `updateFolderSync`, `delete`) keeping `notes` and `note_metadata` synchronized.
+   * `NoteEditorActivity` plain-text load via `EXTRA_NOTE_ID` keeping `isMarkdownEngineInitialized() == false` until `btnToggleMode` switches to Preview.
+
+---
+
+## 7. Full Technical Benchmark Comparison (ADB Telemetry)
+
+Measured via identical non-debuggable Release APK ADB scripts on a **Realme RMX3867 (Android 16, 120 Hz)**:
+
+| Metric | ColorOS Notes (`v16.7.5`) | Moto Notes (`v36.00.05.32.1`) | LightNotes `v1.2.0` (Release) | LightNotes `v1.2.1` (Release) |
+| :--- | ---: | ---: | ---: | ---: |
+| **APK Size (`base.apk`)** | `245.73 MiB` | `54.90 MiB` | **`2.50 MiB`** | `2.52 MiB` |
+| **ART Dexopt / Processes** | `speed-profile` / 1 | `verify` / 2 (`:UI`+BG) | `speed-profile` / 1 | `speed-profile` / 1 |
+| **Dataset Tested** | ~250 notes (`904 KB`) | 999 notes (`1.84 MiB`) | **2,394 notes** | **2,394 notes** |
+| **Cold Start Mean (`Total`/`Wait`)** | `558.3 / 575.3 ms` | `621.0 / 639.0 ms` | `421.3 / 455.0 ms` | **`407.0 / 436.3 ms`** |
+| **Hot Resume Mean (`Total`/`Wait`)** | `92.5 / 105.5 ms` | `94.0 / 105.0 ms` | `71.0 / 80.5 ms` | **`70.5 / 79.5 ms`** |
+| **List Scroll Frames Rendered** | `380` | `618` | `462` | `493` |
+| **List Scroll Jank (120 Hz)** | `0.79%` (`3` frames) | **`0.00%` (`0` frames)** | **`0.00%` (`0` frames)** | **`0.00%` (`0` frames)** |
+| **List Scroll Frames `≤ 8 ms`** | `31.6%` | `98.9%` | `99.4%` | **`99.8%`** |
+| **List Scroll (`p50/90/95/99`)** | `9 / 12 / 14 / 24 ms` | `5 / 6 / 6 / 9 ms` | `5 / 5 / 6 / 8 ms` | **`5 / 5 / 5 / 6 ms`** |
+| **List Scroll GPU `≤ 3 ms` Share** | `0.8%` | `93.4%` | **`100.0%`** | **`100.0%`** |
+| **List Scroll CPU (`Ticks/Frame`)** | `1.392` (`5.29 s`) | `0.417` (`2.58 s`, `:UI`) | `0.621` (`2.87 s`) | **`0.375` (`1.85 s`)** |
+| **List Scroll Faults (`min`/`maj`)** | `+62,237` / `+9` | `+4,430` / `+7` | `+14,241` / `+16` | **`+1,047` / `+9`** |
+| **List Scroll Combined `TOTAL PSS`** | `292.2 MiB` | `112.8 MiB` | `129.7 MiB` | **`76.2 MiB`** |
+| **List Scroll Combined `TOTAL RSS`** | `440.5 MiB` | `323.1 MiB` | `236.5 MiB` | **`182.2 MiB`** |
+| **List Scroll Peak `VmHWM` (`:UI`)** | `576.7 MiB` | `220.0 MiB` | `243.1 MiB` | **`198.7 MiB`** |
+| **List Scroll SQLite `MEM`/`Ovfl`** | — | — | — | **`0.70 / 0.48 MiB`** |
+| **List Views / Threads / WebViews** | `887 / 172 / 1` | `527 / 81 / 0` | **`175 / 49 / 0`** | `205 / 52 / 0` |
+| **In-Note Frames Rendered** | `919` (4 Rich View) | `594` (1 Check + 2 Jrnl) | `1,150` (4 Preview) | `1,169` (4 Preview) |
+| **In-Note Open & Scroll Jank** | `5.22%` (`48` frames) | `4.21%` (`25` frames) | `2.17%` (`25` frames) | **`1.80%` (`21` frames)** |
+| **In-Note Frames `≤ 8 ms` (120 Hz)** | `16.9%` | `53.7%` | `93.6%` | **`95.1%`** |
+| **In-Note (`p50/90/95/99`)** | `11 / 17 / 27 / 73 ms` | `8 / 12 / 25 / 73 ms` | `6 / 8 / 9 / 38 ms` | **`6 / 8 / 8 / 36 ms`** |
+| **In-Note GPU `≤ 4 ms` Share** | `73.7%` | `88.0%` | `99.8%` | **`99.9%`** |
+| **In-Note CPU (`Ticks/Frame`)** | `1.443` (`13.26 s`) | `0.860` (`5.11 s`, `:UI`) | `0.572` (`6.58 s`) | **`0.525` (`6.14 s`)** |
+| **In-Editor Combined `TOTAL PSS`** | `332.9 MiB` | `182.6 MiB` | `103.8 MiB` | **`92.4 MiB`** |
+| **Peak Kernel RSS (`VmHWM`, `:UI`)** | `582.5 MiB` | `348.2 MiB` | `231.3 MiB` | **`230.7 MiB`** |
+| **Post-Close Retained `TOTAL PSS`** | `305.6 MiB` | `164.9 MiB` | `100.4 MiB` | **`99.5 MiB`** |
+| **Editor `WebViews` / Peak `Bitmaps`** | `1` / `30` (`32.94 MiB`) | `1` / `8` (`0.94 MiB`) | **`0` / `7` (`1.29 MiB`)** | **`0` / `9` (`1.41 MiB`)** |
+
+- All builds were tested as non-debuggable Release APKs on Realme RMX3867 (Android 16, 120 Hz). LightNotes `v1.2.0`, LightNotes `v1.2.1`, and native ColorOS Notes ran at `dexopt: speed-profile`.
+- Moto Notes was patched to remove Motorola framework dependencies for Realme compatibility, runs at `dexopt: verify` (no `.prof` baseline profile), and splits across two processes (`com.motorola.stylus` + `:UI`).
+- In-note tests opened and scrolled 4 notes in LightNotes (Markwon Preview mode) and ColorOS Notes (Rich View), and 3 notes in Moto Notes (1 Checklist + 2 Journal).

@@ -11,15 +11,15 @@
 > *Local-first now. Sync-ready by design. Cloud when needed.*
 
 [![Android](https://img.shields.io/badge/Platform-Android%208.0%2B%20(API%2026%E2%80%9335)-3DDC84?style=flat-square&logo=android&logoColor=white)](https://developer.android.com)
-[![Release](https://img.shields.io/badge/Release-v1.2.0-FFB200?style=flat-square)](https://github.com/mt1240405/LightNotes/releases/tag/v1.2)
-[![APK Size](https://img.shields.io/badge/Release%20APK-2.5%20MB-00E676?style=flat-square)](https://github.com/mt1240405/LightNotes/releases/tag/v1.2)
+[![Release](https://img.shields.io/badge/Release-v1.2.1-FFB200?style=flat-square)](https://github.com/mt1240405/LightNotes/releases/tag/v1.2.1)
+[![APK Size](https://img.shields.io/badge/Release%20APK-2.5%20MB-00E676?style=flat-square)](https://github.com/mt1240405/LightNotes/releases/tag/v1.2.1)
 [![UI](https://img.shields.io/badge/UI-100%25%20Native%20Views%20%2B%20M3-000000?style=flat-square)](https://m3.material.io)
 [![Refresh Rate](https://img.shields.io/badge/Display-144Hz%20Peak-7C4DFF?style=flat-square)](#-key-features)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue?style=flat-square)](LICENSE)
 
 <br/>
 
-**[📥 Download Latest Release APK (v1.2.0)](https://github.com/mt1240405/LightNotes/releases/tag/v1.2)** &nbsp;•&nbsp; **[📖 Architecture Guide](docs/ARCHITECTURE.md)** &nbsp;•&nbsp; **[📘 Complete User Guide](docs/USER_GUIDE.md)** &nbsp;•&nbsp; **[🔄 Sync Specification](docs/SYNC_ARCHITECTURE.md)**
+**[📥 Download Latest Release APK (v1.2.1)](https://github.com/mt1240405/LightNotes/releases/tag/v1.2.1)** • **[📖 Architecture Guide](docs/ARCHITECTURE.md)** • **[📘 Complete User Guide](docs/USER_GUIDE.md)** • **[📦 Import & Export Guide](HOW_TO_IMPORT_AND_EXPORT.md)** • **[🔄 Sync Specification](docs/SYNC_ARCHITECTURE.md)**
 
 <br/>
 
@@ -35,28 +35,28 @@ Modern default note applications on phones (ColorOS Notes, Samsung Notes, Apple 
 
 ### 📊 Benchmarks (Measured via ADB on Realme RMX3867, Android 16, 120 Hz)
 
-| Metric | ColorOS / Realme Notes (`v16.7.5`) | Moto Notes (`v36.00.05.32.1`) | LightNotes v1.2.0 (Release) | LightNotes Current (Dev) |
+| Metric | ColorOS / Realme Notes (`v16.7.5`) | Moto Notes (`v36.00.05.32.1`) | LightNotes `v1.2.0` (Release) | LightNotes `v1.2.1` (Release) |
 | :--- | ---: | ---: | ---: | ---: |
 | **APK Size (`base.apk`)** | 245.73 MiB | 54.90 MiB | **2.50 MiB** | 2.52 MiB |
 | **Dataset Tested** | ~250 notes (`904 KB` DB) | 999 notes (`1.84 MiB` DB) | **2,394 notes** | **2,394 notes** |
-| **Cold Start (Mean)** | 558.3 ms | 621.0 ms* | **421.3 ms** | 459.0 ms |
-| **Hot Resume (Mean)** | 92.5 ms | 94.0 ms | **71.0 ms** | 81.5 ms |
-| **List Scroll Jank (120 Hz)** | 0.79% | **0.00%** | **0.00%** | 1.30% |
-| **List Scroll `≤ 8 ms` (120 Hz)** | 31.6% | 98.9% | **99.4%** | 83.3% |
-| **List Scroll Frame Times (p50/90/95/99)** | 9 / 12 / 14 / 24 ms | 5 / 6 / 6 / 9 ms | **5 / 5 / 6 / 8 ms** | 6 / 14 / 17 / 23 ms |
-| **List Scroll Combined PSS** | 292.2 MiB | 112.8 MiB (`:UI` + BG) | 129.7 MiB | **64.5 MiB** |
-| **In-Note Open & Scroll Jank** | 5.22% | 4.21% | **2.17%** | 2.34% |
-| **In-Note `≤ 8 ms` (120 Hz)** | 16.9% | 53.7% | **93.6%** | 89.6% |
-| **In-Note CPU (Ticks / Frame)** | 1.443 | 0.860 | 0.572 | **0.508** |
-| **In-Editor Combined PSS** | 332.9 MiB | 182.6 MiB (`:UI` + BG) | 103.8 MiB | **85.9 MiB** |
-| **Peak Kernel RSS (`VmHWM`, `:UI`)** | 582.5 MiB | 348.2 MiB | 231.3 MiB | **215.6 MiB** |
-| **Post-Close Retained PSS** | 305.6 MiB | 164.9 MiB (`:UI` + BG) | 100.4 MiB | **90.0 MiB** |
-| **Live WebViews / Peak Bitmaps** | 1 / 30 (32.94 MiB) | 1 / 8 (0.94 MiB) | **0 / 7 (1.29 MiB)** | **0 / 8 (0.99 MiB)** |
+| **Cold Start (Mean)** | 558.3 ms | 621.0 ms* | 421.3 ms | **407.0 ms** |
+| **Hot Resume (Mean)** | 92.5 ms | 94.0 ms | 71.0 ms | **70.5 ms** |
+| **List Scroll Jank (120 Hz)** | 0.79% | **0.00%** | **0.00%** | **0.00%** |
+| **List Scroll `≤ 8 ms` (120 Hz)** | 31.6% | 98.9% | 99.4% | **99.8%** |
+| **List Scroll Frame Times (p50/90/95/99)** | 9 / 12 / 14 / 24 ms | 5 / 6 / 6 / 9 ms | 5 / 5 / 6 / 8 ms | **5 / 5 / 5 / 6 ms** |
+| **List Scroll Combined PSS** | 292.2 MiB | 112.8 MiB (`:UI` + BG) | 129.7 MiB | **76.2 MiB** |
+| **In-Note Open & Scroll Jank** | 5.22% | 4.21% | 2.17% | **1.80%** |
+| **In-Note `≤ 8 ms` (120 Hz)** | 16.9% | 53.7% | 93.6% | **95.1%** |
+| **In-Note CPU (Ticks / Frame)** | 1.443 | 0.860 | 0.572 | **0.525** |
+| **In-Editor Combined PSS** | 332.9 MiB | 182.6 MiB (`:UI` + BG) | 103.8 MiB | **92.4 MiB** |
+| **Peak Kernel RSS (`VmHWM`, `:UI`)** | 582.5 MiB | 348.2 MiB | 231.3 MiB | **230.7 MiB** |
+| **Post-Close Retained PSS** | 305.6 MiB | 164.9 MiB (`:UI` + BG) | 100.4 MiB | **99.5 MiB** |
+| **Live WebViews / Peak Bitmaps** | 1 / 30 (32.94 MiB) | 1 / 8 (0.94 MiB) | **0 / 7 (1.29 MiB)** | **0 / 9 (1.41 MiB)** |
 
-- All builds were tested as non-debuggable Release APKs via identical ADB scripts on a Realme RMX3867 (Android 16, 120 Hz). LightNotes v1.2.0, LightNotes Current (Dev), and native ColorOS / Realme Notes ran at `dexopt: speed-profile`.
+- All builds were tested as non-debuggable Release APKs via identical ADB scripts on a Realme RMX3867 (Android 16, 120 Hz). LightNotes `v1.2.0`, LightNotes `v1.2.1`, and native ColorOS / Realme Notes ran at `dexopt: speed-profile`.
 - `*` Moto Notes was patched to remove Motorola framework dependencies for Realme compatibility, runs at `dexopt: verify` (no `.prof` baseline profile), and splits across two processes (`com.motorola.stylus` + `:UI`).
 - In-note tests opened and scrolled 4 notes in LightNotes (Markwon Preview mode) and ColorOS Notes (Rich View), and 3 notes in Moto Notes (1 Checklist + 2 Journal).
-- LightNotes Current (Dev) cuts home-list PSS by 50% (`129.7 → 64.5 MiB`) and lowers in-editor PSS to `85.9 MiB` via `NoteIdRegistry` and sliding-window caching, with a lightweight `NoteCard` projection planned next to restore `0.00%` fast-fling jank.
+- LightNotes `v1.2.1` splits lightweight list metadata (`note_metadata` with write-time preview pre-computation) from full note bodies and loads Markwon lazily on Preview—cutting home-list PSS to `76.2 MiB`, list CPU to `0.375` ticks/frame, and SQLite memory to `0.70 MiB` while maintaining `0.00%` list-scroll jank (`99.8% ≤ 8 ms`) across 2,394 notes.
 
 ---
 
@@ -110,71 +110,19 @@ Share individual notes instantly in any format with zero heavy export libraries:
 * **AES-256-GCM Encrypted Archives (`.enotes`):** Passphrase-protected encrypted backups via standard `javax.crypto` (PBKDF2WithHmacSHA256, 10,000 iterations, 16-byte random salt, 12-byte IV).
 * **HeyTap / ColorOS Notes Importer:** Built-in 1-tap migration for users moving away from stock Realme/OPPO notes backups.
 
-### 🔍 SQLite FTS4 Full-Text Search & Velocity-Adaptive Sliding Window Cache
-* **Zero-Body Startup & Paginated Loading:** Home screen queries return lightweight ordered note IDs hashed via zero-allocation 64-bit FNV-1a into a single reverse `LongSparseArray<String>` registry (`NoteIdRegistry`) and stored in flat `LongArray` / `MutableLongSet` structures with zero boxing.
-* **Adaptive Windowing (`AdaptiveNoteCache`):** Holds 30 notes (20-note prefetch) during normal browsing, dynamically expands to 120 notes (50-note prefetch + subtle amber loading indicator) during high-velocity flings tracked via a zero-allocation 2-second ring buffer, and evicts off-screen top/bottom payloads back to 30 once settled.
+### 🔍 SQLite FTS4 Full-Text Search & `note_metadata` Index Split
+* **Lightweight `note_metadata` Table:** Home screen queries read precomputed `NoteMetadata` rows (`title`, 100-char/first-line `preview`, `updatedAt`, flags, and checklist counts) using `Flow` + `collectLatest`, keeping `RecyclerView` binding strictly zero-I/O and zero-parsing with no mid-scroll body fetches.
+* **On-Demand Body Loading & Lazy Preview:** Opening a note loads the full body into the plain-text editor on `Dispatchers.IO`, while Markwon initializes lazily only when switching to Preview mode.
 * **Fast FTS4 Search:** Instant search powered by SQLite FTS4 with title-prioritized ordering and pure Kotlin `SearchRanker`.
 
 ---
 
 ## 🏛️ System Architecture
 
-LightNotes Lite is organized into four strictly decoupled layers following a **Sync-Ready Local-First Architecture**:
+LightNotes Lite is organized into four strictly decoupled layers following a **Sync-Ready Local-First Architecture** (`notes` + `note_metadata` Room v4 split, lazy native Markwon preview, manual Kotlin dependency wiring, and zero custom native JNI).
 
-```mermaid
-graph TD
-    subgraph Layer 1: App UI
-        MainActivity["MainActivity (Notes List & 144Hz Feed)"]
-        NoteEditorActivity["NoteEditorActivity (Open ➔ Write ➔ Read ➔ Share)"]
-        SettingsActivity["SettingsActivity (Theme, Biometrics, Backups, AI)"]
-        NotesVM["NotesViewModel"]
-        EditorVM["EditorViewModel"]
-    end
-
-    subgraph Layer 2: Core Domain & Logic
-        Models["Domain Models (Note, Folder, NoteIdRegistry, SyncOutboxEvent)"]
-        AdaptiveCache["AdaptiveNoteCache (Velocity-Adaptive Sliding Window)"]
-        RepoInterfaces["Repository Contracts (NoteRepository, FolderRepository)"]
-        SearchRanker["SearchRanker (Pure Kotlin Title-Weighted Scoring)"]
-        EditHistory["EditHistoryManager (Bounded Coalescing Undo/Redo)"]
-        MarkdownEngine["MarkdownEngine (Native Markwon + TableTheme + Downscaling Images)"]
-    end
-
-    subgraph Layer 3: Storage & Persistence
-        LocalNoteRepo["LocalNoteRepository (Room v3 + Atomic Outbox)"]
-        LocalFolderRepo["LocalFolderRepository"]
-        AppDb["AppDatabase (Canonical Recreation Migration MIGRATION_2_3)"]
-        NoteDao["NoteDao & SyncOutboxDao"]
-        NotesFts["notes_fts (SQLite FTS4 Virtual Table)"]
-    end
-
-    subgraph Layer 4: Platform Services
-        DeviceIdentity["DeviceIdentityProvider (Persistent RFC 4122 UUID v4)"]
-        PrefsRepo["PreferencesRepository (Jetpack DataStore)"]
-        Biometric["BiometricHelper (BiometricPrompt)"]
-        NativeExport["ShareBottomSheet (Native Canvas PNG & PdfDocument)"]
-    end
-
-    MainActivity --> NotesVM
-    NoteEditorActivity --> EditorVM
-    NotesVM --> RepoInterfaces
-    EditorVM --> RepoInterfaces
-    EditorVM --> EditHistory
-    EditorVM --> MarkdownEngine
-
-    RepoInterfaces -.-> LocalNoteRepo
-    RepoInterfaces -.-> LocalFolderRepo
-    LocalNoteRepo --> NoteDao
-    LocalNoteRepo --> NotesFts
-    NoteDao --> AppDb
-
-    LocalNoteRepo -.-> DeviceIdentity
-    NoteEditorActivity --> NativeExport
-    SettingsActivity --> PrefsRepo
-    SettingsActivity --> Biometric
-```
-
-> For the comprehensive 11-step synchronization specification (delta synchronization, CRDT LWW-element-set conflict resolution, and REST protocol design), read **[docs/SYNC_ARCHITECTURE.md](docs/SYNC_ARCHITECTURE.md)**.
+> For the full 4-layer architecture diagram, database schema & migration details, and technical telemetry, read **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.  
+> For the 11-step synchronization specification (delta synchronization, CRDT LWW-element-set conflict resolution, and REST protocol design), read **[docs/SYNC_ARCHITECTURE.md](docs/SYNC_ARCHITECTURE.md)**.
 
 ---
 

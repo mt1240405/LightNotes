@@ -228,17 +228,6 @@
             android:clipToPadding="false"
             tools:listitem="@layout/item_folder_tab" />
 
-        <!-- Subtle Burst-Prefetch Progress Indicator -->
-        <com.google.android.material.progressindicator.LinearProgressIndicator
-            android:id="@+id/progressBurstLoading"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:indeterminate="true"
-            android:visibility="gone"
-            app:indicatorColor="@color/brand_amber"
-            app:trackColor="@android:color/transparent"
-            app:trackThickness="2dp" />
-
     </com.google.android.material.appbar.AppBarLayout>
 
     <!-- Notes List / Grid -->

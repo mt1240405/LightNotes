@@ -91,3 +91,22 @@ data class SyncOutboxEvent(
     val payloadJson: String,
     val syncStatus: OutboxStatus = OutboxStatus.PENDING
 )
+
+data class NoteMetadata(
+    val noteId: Long,
+    val globalId: String,
+    val title: String,
+    val preview: String,
+    val updatedAt: Long,
+    val isPinned: Boolean,
+    val isFavorite: Boolean,
+    val isArchived: Boolean,
+    val deletedAtUtc: Long?,
+    val folderId: Long?,
+    val folderGlobalId: String?,
+    val checklistChecked: Int = 0,
+    val checklistTotal: Int = 0
+) {
+    val isDeleted: Boolean
+        get() = deletedAtUtc != null
+}

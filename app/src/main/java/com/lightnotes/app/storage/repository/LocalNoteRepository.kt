@@ -4,7 +4,7 @@ import android.content.Context
 import androidx.room.withTransaction
 import com.lightnotes.app.core.model.Folder
 import com.lightnotes.app.core.model.Note
-import com.lightnotes.app.core.model.NoteIdRegistry
+import com.lightnotes.app.core.model.NoteMetadata
 import com.lightnotes.app.core.model.OutboxStatus
 import com.lightnotes.app.core.model.SyncEntityType
 import com.lightnotes.app.core.model.SyncOperation
@@ -90,60 +90,47 @@ class LocalNoteRepository(
         }
     }
 
-    override fun observeActiveNoteIds(): Flow<LongArray> =
-        noteDao.observeActiveNoteIds().map { NoteIdRegistry.internAll(it) }.flowOn(Dispatchers.IO)
+    override fun observeActiveMetadata(): Flow<List<NoteMetadata>> =
+        noteDao.observeActiveMetadata().map { list -> list.map { it.toDomain() } }.flowOn(Dispatchers.IO)
 
-    override fun observeArchivedNoteIds(): Flow<LongArray> =
-        noteDao.observeArchivedNoteIds().map { NoteIdRegistry.internAll(it) }.flowOn(Dispatchers.IO)
+    override fun observeArchivedMetadata(): Flow<List<NoteMetadata>> =
+        noteDao.observeArchivedMetadata().map { list -> list.map { it.toDomain() } }.flowOn(Dispatchers.IO)
 
-    override fun observeDeletedNoteIds(): Flow<LongArray> =
-        noteDao.observeDeletedNoteIds().map { NoteIdRegistry.internAll(it) }.flowOn(Dispatchers.IO)
+    override fun observeDeletedMetadata(): Flow<List<NoteMetadata>> =
+        noteDao.observeDeletedMetadata().map { list -> list.map { it.toDomain() } }.flowOn(Dispatchers.IO)
 
-    override fun observeFavoriteNoteIds(): Flow<LongArray> =
-        noteDao.observeFavoriteNoteIds().map { NoteIdRegistry.internAll(it) }.flowOn(Dispatchers.IO)
+    override fun observeFavoriteMetadata(): Flow<List<NoteMetadata>> =
+        noteDao.observeFavoriteMetadata().map { list -> list.map { it.toDomain() } }.flowOn(Dispatchers.IO)
 
-    override fun observeNoteIdsByFolder(folderGlobalId: String): Flow<LongArray> {
+    override fun observeMetadataByFolder(folderGlobalId: String): Flow<List<NoteMetadata>> {
         val folderId = folderGlobalId.toLongOrNull()
-        return noteDao.observeNoteIdsByFolder(folderGlobalId, folderId)
-            .map { NoteIdRegistry.internAll(it) }
+        return noteDao.observeMetadataByFolder(folderGlobalId, folderId)
+            .map { list -> list.map { it.toDomain() } }
             .flowOn(Dispatchers.IO)
     }
 
-    override fun searchNoteIds(query: String): Flow<LongArray> {
+    override fun searchMetadata(query: String): Flow<List<NoteMetadata>> {
         val cleanQuery = query.trim()
         val flow = if (cleanQuery.isBlank()) {
-            noteDao.observeActiveNoteIds()
+            noteDao.observeActiveMetadata()
         } else {
             val ftsQuery = cleanQuery.replace(NON_ALNUM_REGEX, " ").trim()
             if (ftsQuery.isNotEmpty()) {
                 val wildcardQuery = ftsQuery.split(WHITESPACE_REGEX).joinToString(" ") { "$it*" }
-                noteDao.searchNoteIdsFts(wildcardQuery, cleanQuery)
+                noteDao.searchMetadataFts(wildcardQuery, cleanQuery)
             } else {
-                noteDao.searchNoteIdsLike(cleanQuery)
+                noteDao.searchMetadataLike(cleanQuery)
             }
         }
-        return flow.map { NoteIdRegistry.internAll(it) }.flowOn(Dispatchers.IO)
+        return flow.map { list -> list.map { it.toDomain() } }.flowOn(Dispatchers.IO)
     }
 
-    override suspend fun getInitialActiveNotes(limit: Int): List<Note> = withContext(Dispatchers.IO) {
-        noteDao.getInitialActiveNotes(limit).map { it.toDomain() }
-    }
-
-    override suspend fun getNotesByGlobalIds(globalIds: List<String>): List<Note> = withContext(Dispatchers.IO) {
-        if (globalIds.isEmpty()) return@withContext emptyList()
-        val result = ArrayList<Note>(globalIds.size)
-        for (chunk in globalIds.chunked(400)) {
-            val byGlobal = noteDao.getNotesByGlobalIds(chunk)
-            for (e in byGlobal) result.add(e.toDomain())
-            if (byGlobal.size < chunk.size) {
-                val foundIds = HashSet<String>(byGlobal.size * 2)
-                for (e in byGlobal) foundIds.add(e.globalId)
-                val missing = chunk.filter { !foundIds.contains(it) }
-                if (missing.isNotEmpty()) {
-                    for (e in noteDao.getNotesByLegacyUuid(missing)) {
-                        result.add(e.toDomain())
-                    }
-                }
+    override suspend fun getNotesByIds(noteIds: List<Long>): List<Note> = withContext(Dispatchers.IO) {
+        if (noteIds.isEmpty()) return@withContext emptyList()
+        val result = ArrayList<Note>(noteIds.size)
+        for (chunk in noteIds.chunked(400)) {
+            for (entity in noteDao.getNotesByIds(chunk)) {
+                result.add(entity.toDomain())
             }
         }
         result
@@ -255,7 +242,6 @@ class LocalNoteRepository(
             if (entity != null) {
                 noteDao.delete(entity)
                 noteDao.deleteFts(entity.id)
-                NoteIdRegistry.evictByGlobalId(globalId)
             }
         }
     }
@@ -265,8 +251,6 @@ class LocalNoteRepository(
             val trashed = noteDao.getAllNotesSync().filter { it.deletedAtUtc != null || it.isDeleted }
             for (note in trashed) {
                 noteDao.deleteFts(note.id)
-                val gid = note.globalId.ifBlank { note.uuid }
-                if (gid.isNotBlank()) NoteIdRegistry.evictByGlobalId(gid)
             }
             noteDao.emptyTrash()
         }
