@@ -19,7 +19,7 @@
 
 <br/>
 
-**[📥 Download Latest Release APK (v1.2.1)](https://github.com/mt1240405/LightNotes/releases/tag/v1.2.1)** • **[📖 Architecture Guide](docs/ARCHITECTURE.md)** • **[📘 Complete User Guide](docs/USER_GUIDE.md)** • **[📦 Import & Export Guide](HOW_TO_IMPORT_AND_EXPORT.md)** • **[🔄 Sync Specification](docs/SYNC_ARCHITECTURE.md)**
+**[📥 Download Latest Release APK (v1.2.1)](https://github.com/mt1240405/LightNotes/releases/tag/v1.2.1)** • **[📖 Architecture Guide](docs/ARCHITECTURE.md)** • **[📘 Complete User Guide](docs/USER_GUIDE.md)** • **[⚠️ Known Issues](docs/USER_GUIDE.md#9-known-issues--what-is-not-fixed-yet)** • **[📦 Import & Export Guide](HOW_TO_IMPORT_AND_EXPORT.md)** • **[🔄 Sync Specification](docs/SYNC_ARCHITECTURE.md)**
 
 <br/>
 
@@ -57,6 +57,35 @@ Modern default note applications on phones (ColorOS Notes, Samsung Notes, Apple 
 - `*` Moto Notes was patched to remove Motorola framework dependencies for Realme compatibility, runs at `dexopt: verify` (no `.prof` baseline profile), and splits across two processes (`com.motorola.stylus` + `:UI`).
 - In-note tests opened and scrolled 4 notes in LightNotes (Markwon Preview mode) and ColorOS Notes (Rich View), and 3 notes in Moto Notes (1 Checklist + 2 Journal).
 - LightNotes `v1.2.1` splits lightweight list metadata (`note_metadata` with write-time preview pre-computation) from full note bodies and loads Markwon lazily on Preview—cutting home-list PSS to `76.2 MiB`, list CPU to `0.375` ticks/frame, and SQLite memory to `0.70 MiB` while maintaining `0.00%` list-scroll jank (`99.8% ≤ 8 ms`) across 2,394 notes.
+
+---
+
+## 📸 Screenshots
+
+<div align="center">
+<table>
+  <tr>
+    <td align="center"><b>Home List (OLED Dark)</b></td>
+    <td align="center"><b>2-Column Grid View</b></td>
+    <td align="center"><b>Batch Multi-Select</b></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="captures/Screenshot_2026-12-03-11-30-46-67_2666ac7dec1cdef96ac7c00f24807bab.jpg" alt="Home List (OLED Dark)" width="220"/></td>
+    <td align="center"><img src="captures/Screenshot_2026-12-03-11-32-24-22_2666ac7dec1cdef96ac7c00f24807bab.jpg" alt="2-Column Grid View" width="220"/></td>
+    <td align="center"><img src="captures/Screenshot_2026-12-03-11-30-50-11_2666ac7dec1cdef96ac7c00f24807bab.jpg" alt="Batch Multi-Select" width="220"/></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Note Editor &amp; Toolbar</b></td>
+    <td align="center"><b>Editor Overflow Menu</b></td>
+    <td align="center"><b>Settings &amp; Backups</b></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="captures/Screenshot_2026-12-03-11-32-34-12_2666ac7dec1cdef96ac7c00f24807bab.jpg" alt="Note Editor &amp; Toolbar" width="220"/></td>
+    <td align="center"><img src="captures/Screenshot_2026-12-03-11-32-40-20_2666ac7dec1cdef96ac7c00f24807bab.jpg" alt="Editor Overflow Menu" width="220"/></td>
+    <td align="center"><img src="captures/Screenshot_2026-12-03-11-32-29-14_2666ac7dec1cdef96ac7c00f24807bab.jpg" alt="Settings &amp; Backups" width="220"/></td>
+  </tr>
+</table>
+</div>
 
 ---
 
