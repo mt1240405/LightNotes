@@ -103,9 +103,10 @@ Modern default note applications on phones (ColorOS Notes, Samsung Notes, Apple 
 * **Spacious Tables & Code Blocks:** Custom `TableTheme` with `12dp` cell padding, styled `1dp` borders, and distinct header/odd row colors. Fenced code blocks sit on flat `#121214` backgrounds.
 * **Lightweight `/` Slash Command Menu:** Type `/` anywhere to trigger a floating menu for instant inserts (`H1`, `H2`, `Checkbox`, `Bullet`, `Number`, `Image`, `Code`, `Quote`, `AI`).
 
-### ↶ Pinned Undo & Redo Controls
-* **Always in Reach:** Undo (`↶`) and Redo (`↷`) buttons are permanently pinned to the left of the bottom formatting toolbar—accessible instantly without horizontal scrolling while typing.
+### ↶ Pinned Undo/Redo, Formatting & Interactive Scrollbars
+* **Always in Reach:** Undo (`↶`) and Redo (`↷`) buttons are permanently pinned to the left of the bottom formatting toolbar—accessible instantly without horizontal scrolling while typing, alongside Bold, Italic, Heading, Bullet/Numbered Lists, Checklists, Image, Link, Code Block, Blockquote, and Horizontal Divider (`---`) controls.
 * **Adaptive Dimming:** Automatically dims (`alpha = 0.35f`) when the history stack is empty.
+* **Interactive Fast-Scroll Thumbs:** Non-blocking right-edge draggable scrollbar thumbs in both the home notes list (`RecyclerFastScrollView`) and editor/preview (`scrollThumb`) let you scrub through long notes and 2,400+ note libraries smoothly without blocking normal taps.
 
 ### 🗂️ Batch Multi-Select & Native ZIP Archive Export
 * **Contextual Selection Bar:** Tap the selection icon or long-press any note card to enter batch mode with tactile checkmarks and vivid `#FFB200` amber borders.
@@ -182,7 +183,7 @@ LightNotes is covered by 6 automated Robolectric + Espresso JVM test suites:
 .\gradlew.bat testDebugUnitTest
 ```
 
-* `EditorRegressionTest.kt`: Markdown parsing, undo/redo state preservation, interactive checkbox touch toggling, formatting shortcuts (`Ctrl+B/I/Z/Y`), live unsaved text sharing.
+* `EditorRegressionTest.kt`: Markdown parsing, undo/redo state preservation, interactive checkbox touch toggling, formatting shortcuts (`Ctrl+B/I/Z/Y`), horizontal divider (`---`) button & undo, fast-scroll view inflation, live unsaved text sharing.
 * `SearchAndFolderTest.kt`: FTS4 search ranking (title matches strictly prioritized), exclusion of deleted notes, folder filtering, and note lifecycle.
 * `SyncOutboxAndMigrationTest.kt`: Non-destructive Room `MIGRATION_2_3` from v2 (100% data preservation, canonical table recreation, UUID backfilling) and transactional outbox event logging.
 * `BackupAndSecurityTest.kt`: JSON backup round-trip, AES-256-GCM `.enotes` encrypted archives, conflict safety, biometric authentication gate.

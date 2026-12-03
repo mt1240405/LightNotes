@@ -1,6 +1,7 @@
 package com.lightnotes.app
 
 import android.view.KeyEvent
+import android.view.View
 import android.widget.EditText
 import android.widget.TableRow
 import android.widget.TextView
@@ -461,5 +462,42 @@ class EditorRegressionTest {
         // Test filename sanitation helper
         val sanitized = BatchExportHelper.sanitizeFilename("Folder/Sub:Test*Name?|<End>")
         assertEquals("Folder_Sub_Test_Name___End_", sanitized)
+    }
+
+    @Test
+    fun testHorizontalDividerButtonInsertsAndSupportsUndo() {
+        ActivityScenario.launch(NoteEditorActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                val etContent = activity.findViewById<EditText>(R.id.etNoteContent)
+                val btnDivider = activity.findViewById<View>(R.id.btnInsertDivider)
+                val btnUndo = activity.findViewById<View>(R.id.btnUndo)
+
+                etContent.setText("Top lineBottom line")
+                etContent.setSelection(8)
+
+                btnDivider.performClick()
+                assertEquals("Top line\n---\nBottom line", etContent.text.toString())
+                assertEquals(13, etContent.selectionStart)
+
+                btnUndo.performClick()
+                assertEquals("Top lineBottom line", etContent.text.toString())
+            }
+        }
+    }
+
+    @Test
+    fun testNoteEditorScrollThumbAndMainFastScrollInflation() {
+        ActivityScenario.launch(NoteEditorActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                val scrollThumb = activity.findViewById<View>(R.id.scrollThumb)
+                assertNotNull("scrollThumb must exist in activity_note_editor", scrollThumb)
+            }
+        }
+        ActivityScenario.launch(com.lightnotes.app.ui.MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                val fastScroll = activity.findViewById<com.lightnotes.app.ui.home.RecyclerFastScrollView>(R.id.rvFastScroll)
+                assertNotNull("rvFastScroll overlay must exist in activity_main", fastScroll)
+            }
+        }
     }
 }

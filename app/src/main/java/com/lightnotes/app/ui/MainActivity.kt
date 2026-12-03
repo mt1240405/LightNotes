@@ -135,6 +135,8 @@ class MainActivity : AppCompatActivity() {
                 systemBars.bottom + 90
             )
 
+            binding.rvFastScroll.setPadding(0, binding.rvFastScroll.paddingTop, 0, systemBars.bottom + 90)
+
             val fabParams = binding.fabAddNote.layoutParams as ViewGroup.MarginLayoutParams
             fabParams.bottomMargin = systemBars.bottom + 24
             binding.fabAddNote.layoutParams = fabParams
@@ -172,6 +174,24 @@ class MainActivity : AppCompatActivity() {
         updateLayoutManager()
         (binding.rvNotes.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
         binding.rvNotes.adapter = notesAdapter
+        var fastScrollTopInitialized = false
+        binding.appBarLayout.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            if (!fastScrollTopInitialized && v.height > 0) {
+                fastScrollTopInitialized = true
+                binding.rvFastScroll.setPadding(
+                    0,
+                    v.height + 20,
+                    0,
+                    binding.rvFastScroll.paddingBottom
+                )
+            }
+        }
+        binding.rvFastScroll.attachTo(binding.rvNotes)
+    }
+
+    override fun onDestroy() {
+        binding.rvFastScroll.detach()
+        super.onDestroy()
     }
 
     private fun updateLayoutManager() {

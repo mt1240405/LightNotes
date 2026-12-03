@@ -207,6 +207,7 @@ class NoteEditorActivity : AppCompatActivity() {
         binding.btnFormatLink.setOnClickListener { applyFormatting("[", "](url)", "text") }
         binding.btnFormatCode.setOnClickListener { applyFormatting("```\n", "\n```") }
         binding.btnFormatQuote.setOnClickListener { applyLinePrefix("> ") }
+        binding.btnInsertDivider.setOnClickListener { insertHorizontalDivider() }
 
         binding.btnUndo.setOnClickListener { editHistoryManager.undo() }
         binding.btnRedo.setOnClickListener { editHistoryManager.redo() }
@@ -282,6 +283,152 @@ class NoteEditorActivity : AppCompatActivity() {
 
         // Interactive checkbox touch in preview
         setupPreviewCheckboxToggle()
+
+        // Smooth relative-delta draggable scrollbar thumb for Editor & Preview
+        setupScrollThumb()
+    }
+
+    private var triggerScrollThumbOnOpen: (() -> Unit)? = null
+
+    private fun setupScrollThumb() {
+        val scrollView = binding.scrollView
+        val scrollThumb = binding.scrollThumb
+
+        var isDragging = false
+        var initialTouchY = 0f
+        var initialThumbY = 0f
+        var cachedMaxScroll = 1
+        var cachedMaxThumbY = 1
+        var hasShownOnOpen = false
+
+        val fadeOutRunnable = Runnable {
+            if (!isDragging) {
+                scrollThumb.animate().alpha(0f).setDuration(250L).start()
+            }
+        }
+
+        fun computeMaxScroll(): Int {
+            val childHeight = scrollView.getChildAt(0)?.height ?: 0
+            val availableHeight = (scrollView.height - scrollView.paddingTop - scrollView.paddingBottom).coerceAtLeast(0)
+            return (childHeight - availableHeight).coerceAtLeast(0)
+        }
+
+        fun computeMaxThumbY(): Int {
+            val thumbH = scrollThumb.height.takeIf { it > 0 } ?: (68 * resources.displayMetrics.density).toInt()
+            val availableHeight = (scrollView.height - scrollView.paddingTop - scrollView.paddingBottom).coerceAtLeast(0)
+            return (availableHeight - thumbH - 16).coerceAtLeast(1)
+        }
+
+        fun showThumbAndScheduleFade() {
+            if (computeMaxScroll() > 0) {
+                scrollThumb.visibility = View.VISIBLE
+                scrollThumb.removeCallbacks(fadeOutRunnable)
+                scrollThumb.animate().cancel()
+                scrollThumb.alpha = 1f
+                if (!isDragging) {
+                    scrollThumb.postDelayed(fadeOutRunnable, 4000L)
+                }
+            }
+        }
+
+        fun syncThumbPosition(scrollY: Int) {
+            val maxScroll = computeMaxScroll()
+            if (maxScroll <= 0) {
+                scrollThumb.removeCallbacks(fadeOutRunnable)
+                scrollThumb.animate().cancel()
+                scrollThumb.alpha = 0f
+                scrollThumb.visibility = View.INVISIBLE
+                return
+            }
+            scrollThumb.visibility = View.VISIBLE
+            val maxThumbY = computeMaxThumbY()
+            scrollThumb.translationY = (scrollY.toFloat() / maxScroll.toFloat()).coerceIn(0f, 1f) * maxThumbY
+        }
+
+        triggerScrollThumbOnOpen = {
+            scrollView.post {
+                val maxScroll = computeMaxScroll()
+                if (maxScroll > 0) {
+                    syncThumbPosition(scrollView.scrollY)
+                    showThumbAndScheduleFade()
+                }
+            }
+        }
+
+        val updateThumbVisibility = {
+            val maxScroll = computeMaxScroll()
+            if (maxScroll > 0) {
+                syncThumbPosition(scrollView.scrollY)
+                if (!hasShownOnOpen) {
+                    hasShownOnOpen = true
+                    showThumbAndScheduleFade()
+                }
+            } else {
+                scrollThumb.removeCallbacks(fadeOutRunnable)
+                scrollThumb.animate().cancel()
+                scrollThumb.alpha = 0f
+                scrollThumb.visibility = View.INVISIBLE
+            }
+        }
+
+        scrollThumb.alpha = 0f
+        scrollView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateThumbVisibility() }
+        scrollView.getChildAt(0)?.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateThumbVisibility() }
+
+        // 1. Update thumb smoothly whenever ScrollView moves (both from swiping AND dragging)
+        scrollView.setOnScrollChangeListener { _, _, scrollY, _, _ ->
+            if (!isDragging) {
+                val maxScroll = computeMaxScroll()
+                if (maxScroll > 0) {
+                    syncThumbPosition(scrollY)
+                    showThumbAndScheduleFade()
+                }
+            }
+        }
+
+        // 2. Smooth relative-delta dragging on the thumb
+        scrollThumb.setOnTouchListener { view, event ->
+            val maxScroll = computeMaxScroll()
+            if (maxScroll <= 0) return@setOnTouchListener false
+
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    isDragging = true
+                    view.isPressed = true
+                    view.parent.requestDisallowInterceptTouchEvent(true)
+                    showThumbAndScheduleFade()
+
+                    cachedMaxScroll = maxScroll.coerceAtLeast(1)
+                    cachedMaxThumbY = computeMaxThumbY()
+
+                    initialTouchY = event.rawY
+                    initialThumbY = view.translationY
+                    true
+                }
+
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    val deltaY = event.rawY - initialTouchY
+                    val newThumbY = (initialThumbY + deltaY).coerceIn(0f, cachedMaxThumbY.toFloat())
+                    view.translationY = newThumbY
+
+                    val scrollFraction = newThumbY / cachedMaxThumbY
+                    val targetScrollY = Math.round(scrollFraction * cachedMaxScroll)
+                    scrollView.scrollTo(0, targetScrollY)
+                    true
+                }
+
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                    isDragging = false
+                    view.isPressed = false
+                    view.parent.requestDisallowInterceptTouchEvent(false)
+                    showThumbAndScheduleFade()
+                    view.performClick()
+                    true
+                }
+
+                else -> false
+            }
+        }
     }
 
     private fun initEditHistory() {
@@ -355,6 +502,7 @@ class NoteEditorActivity : AppCompatActivity() {
         updatePinIcon()
         updateMetadataBar(note.content, note.updatedAtUtc)
         isUserTyping = true
+        triggerScrollThumbOnOpen?.invoke()
     }
 
     private fun updateMetadataBar(content: String, timestamp: Long = System.currentTimeMillis()) {
@@ -417,6 +565,7 @@ class NoteEditorActivity : AppCompatActivity() {
             binding.etNoteContent.requestFocus()
         }
         ViewCompat.requestApplyInsets(binding.editorRoot)
+        triggerScrollThumbOnOpen?.invoke()
     }
 
     private fun renderMarkdownPreview() {
@@ -574,6 +723,16 @@ class NoteEditorActivity : AppCompatActivity() {
         }
     }
 
+    private fun insertHorizontalDivider() {
+        editHistoryManager.commitImmediateSnapshot()
+        val text = binding.etNoteContent.text ?: return
+        val pos = binding.etNoteContent.selectionStart.coerceAtLeast(0).coerceAtMost(text.length)
+        val divider = "\n---\n"
+        text.insert(pos, divider)
+        binding.etNoteContent.setSelection((pos + divider.length).coerceAtMost(text.length))
+        editHistoryManager.commitImmediateSnapshot()
+    }
+
     private fun setupSlashCommandPopup() {
         val commands = mutableListOf(
             SlashCommand("H1 Title", "Big section heading", "#", "# "),
@@ -583,7 +742,8 @@ class NoteEditorActivity : AppCompatActivity() {
             SlashCommand("Numbered List", "Ordered list item", "1.", "1. "),
             SlashCommand("Insert Image", "Pick photo from gallery", "IMG", "![](", ")"),
             SlashCommand("Code Block", "Fenced code block", "</>", "```\n", "\n```"),
-            SlashCommand("Quote", "Blockquote / excerpt", "”", "> ")
+            SlashCommand("Quote", "Blockquote / excerpt", "”", "> "),
+            SlashCommand("Divider", "Insert horizontal divider line", "---", "\n---\n")
         )
         if (aiApiKey.isNotBlank()) {
             commands.add(SlashCommand("AI Summarize", "Summarize note with AI", "AI", "", ""))

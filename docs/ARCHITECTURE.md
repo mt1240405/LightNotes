@@ -172,10 +172,13 @@ The database transitions from Room v2 to Room v3 non-destructively using a robus
   * **Modal Bottom Sheets:** `#1C1C1E` surface with `20dp` top corner radius and `BottomSheetDragHandleView`.
 * **Typography & Spacing Rhythm:** Primary text `#F5F5F7` (crisp off-white), secondary metadata `#8E8E93` (`13sp`), amber accent `#FFB200`. Clean `16dp` vertical rhythm between title (`22sp` bold), metadata row, and editor body (`16sp`, `1.4f` line spacing multiplier, `20dp` horizontal padding).
 
-### 4.6 Pinned Undo/Redo & Formatting Toolbar
+### 4.6 Pinned Undo/Redo, Formatting Toolbar & Interactive Scrollbars
 * **Fixed Thumb-Reach Controls:** The bottom toolbar anchors **Undo (`↶`)** and **Redo (`↷`)** fixed to the left of the container, outside the `HorizontalScrollView`. They are immediately accessible without horizontal scrolling during typing, dimming smoothly (`alpha = 0.35f`) when disabled.
-* **Scrollable Formatting Tools:** Bold, Italic, Heading, Bullet List, Numbered List, Checklist, Image, Link, Code Block, and Blockquote scroll smoothly horizontally to the right.
-* **Lightweight `/` Slash Command Popup:** Typing `/` opens an M3 `ListPopupWindow` for instant inline Markdown and AI inserts (`H1`, `H2`, `To-do`, `Bullet`, `Number`, `Image`, `Code`, `Quote`, `AI`).
+* **Scrollable Formatting Tools:** Bold, Italic, Heading, Bullet List, Numbered List, Checklist, Image, Link, Code Block, Blockquote, and **Horizontal Divider (`btnInsertDivider`, `\n---\n` with `EditHistoryManager` undo/redo)** scroll smoothly horizontally to the right.
+* **Lightweight `/` Slash Command Popup:** Typing `/` opens an M3 `ListPopupWindow` for instant inline Markdown and AI inserts (`H1`, `H2`, `To-do`, `Bullet`, `Number`, `Image`, `Code`, `Quote`, `Divider`, `AI`).
+* **Interactive Scrollbar Thumbs:**
+  * **Home List (`RecyclerFastScrollView`):** Non-blocking `24dp` right-edge hit-strip overlay anchored statically at `appBarLayout.height + 20px` top padding, synced via `AdapterDataObserver` + layout/scroll listeners across folders, triggering on launch/scroll (`2500ms` auto-fade) and scrubbing 1:1 via `scrollToPositionWithOffset`.
+  * **Editor & Preview (`scrollThumb`):** Relative-delta draggable thumb (`scroll_thumb_pill.xml`, `#B38E8E93` idle / `#FFB200` pressed) bound to `NestedScrollView`, triggering on note open, scroll, and Preview toggle with `4000ms` auto-fade.
 
 ### 4.7 Zero-Dependency Full Markdown Document Export Pipeline (`PdfExportHelper`)
 * **Full Markdown PDF Rendering:** Exported PDFs render complete formatted Markdown (headings, bold, italic, bullet & numbered lists, interactive checkboxes, blockquotes, code blocks, styled tables, and synchronous inline images) without WebViews or third-party engines.
@@ -247,6 +250,7 @@ The codebase is backed by a 6-suite Robolectric + Espresso JVM test suite (`app/
    * Undo/Redo stack restoration and selection position preservation.
    * Physical hardware keyboard shortcuts (`Ctrl+B`, `Ctrl+I`, `Ctrl+Z`, `Ctrl+Y`).
    * Live unsaved text propagation to Android's native share intent.
+   * Horizontal divider (`btnInsertDivider`) insertion at cursor with `EditHistoryManager` undo support, plus `scrollThumb` and `RecyclerFastScrollView` layout inflation.
    * Multi-line `<br>` variants, uneven column padding/truncation, and autolink normalization in tables.
    * Native `TableLayout` creation and 1dp border/palette styling.
    * Wide 4-column tables in PDF export with proportional weighted column distribution and zero text truncation.
