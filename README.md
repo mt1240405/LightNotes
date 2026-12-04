@@ -35,29 +35,30 @@ Modern default note applications on phones (ColorOS Notes, Samsung Notes, Apple 
 
 ### 📊 Benchmarks (Measured via ADB on Realme RMX3867, Android 16, 120 Hz)
 
-| Metric | ColorOS / Realme Notes (`v16.7.5`) | Moto Notes (`v36.00.05.32.1`) | LightNotes `v1.2.0` (Release) | LightNotes `v1.2.1` (Release) | LightNotes `v1.3.0` (Release) |
-| :--- | ---: | ---: | ---: | ---: | ---: |
-| **APK Size (`base.apk`)** | 245.73 MiB | 54.90 MiB | **2.50 MiB** | 2.52 MiB | 2.54 MiB |
-| **Dataset Tested** | ~250 notes (`904 KB` DB) | 999 notes (`1.84 MiB` DB) | 2,394 notes | 2,394 notes | **2,396 notes** |
-| **Cold Start (Mean)** | 558.3 ms | 621.0 ms* | 421.3 ms | **407.0 ms** | 445.0 ms |
-| **Hot Resume (Mean)** | 92.5 ms | 94.0 ms | 71.0 ms | **70.5 ms** | 75.0 ms |
-| **List Scroll Jank (120 Hz)** | 0.79% | **0.00%** | **0.00%** | **0.00%** | **0.00%** |
-| **List Scroll `≤ 8 ms` (120 Hz)** | 31.6% | 98.9% | 99.4% | **99.8%** | 99.3% |
-| **List Scroll Frame Times (p50/90/95/99)** | 9 / 12 / 14 / 24 ms | 5 / 6 / 6 / 9 ms | 5 / 5 / 6 / 8 ms | **5 / 5 / 5 / 6 ms** | 5 / 6 / 7 / 8 ms |
-| **List Scroll Combined PSS** | 292.2 MiB | 112.8 MiB (`:UI` + BG) | 129.7 MiB | 76.2 MiB | **63.7 MiB** |
-| **In-Note Open & Scroll Jank** | 5.22% | 4.21% | 2.17% | **1.80%** | 2.43% |
-| **In-Note `≤ 8 ms` (120 Hz)** | 16.9% | 53.7% | 93.6% | **95.1%** | 92.2% |
-| **In-Note CPU (Ticks / Frame)** | 1.443 | 0.860 | 0.572 | **0.525** | 0.531 |
-| **In-Editor Combined PSS** | 332.9 MiB | 182.6 MiB (`:UI` + BG) | 103.8 MiB | **92.4 MiB** | 95.8 MiB |
-| **Peak Kernel RSS (`VmHWM`, `:UI`)** | 582.5 MiB | 348.2 MiB | 231.3 MiB | **230.7 MiB** | 269.2 MiB |
-| **Post-Close Retained PSS** | 305.6 MiB | 164.9 MiB (`:UI` + BG) | 100.4 MiB | **99.5 MiB** | 100.8 MiB |
-| **Live WebViews / Peak Bitmaps** | 1 / 30 (32.94 MiB) | 1 / 8 (0.94 MiB) | **0 / 7 (1.29 MiB)** | **0 / 9 (1.41 MiB)** | **0 / 10 (1.60 MiB)** |
+| Metric | ColorOS / Realme Notes (`v16.7.5`) | Moto Notes (`v36.00.05.32.1`) | LightNotes `v1.2.0` (Release) | LightNotes `v1.2.1` (Release) | LightNotes `v1.3.0` (Release) | LightNotes `v1.3A` (`no-scroll`) |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| **APK Size (`base.apk`)** | 245.73 MiB | 54.90 MiB | **2.50 MiB** | 2.52 MiB | 2.54 MiB | 2.53 MiB |
+| **Dataset Tested** | ~250 notes (`904 KB` DB) | 999 notes (`1.84 MiB` DB) | 2,394 notes | 2,394 notes | **2,396 notes** | Same device DB |
+| **Cold Start (Mean)** | 558.3 ms | 621.0 ms* | 421.3 ms | 407.0 ms | 445.0 ms | **379.0 ms** |
+| **Hot Resume (Mean)** | 92.5 ms | 94.0 ms | 71.0 ms | 70.5 ms | 75.0 ms | **68.5 ms** |
+| **List Scroll Jank (120 Hz)** | 0.79% | **0.00%** | **0.00%** | **0.00%** | **0.00%** | 0.24% |
+| **List Scroll `≤ 8 ms` (120 Hz)** | 31.6% | 98.9% | 99.4% | **99.8%** | 99.3% | 98.3% |
+| **List Scroll Frame Times (p50/90/95/99)** | 9 / 12 / 14 / 24 ms | 5 / 6 / 6 / 9 ms | 5 / 5 / 6 / 8 ms | **5 / 5 / 5 / 6 ms** | 5 / 6 / 7 / 8 ms | 5 / 6 / 6 / 10 ms |
+| **List Scroll Combined PSS** | 292.2 MiB | 112.8 MiB (`:UI` + BG) | 129.7 MiB | 76.2 MiB | 63.7 MiB | **54.3 MiB** |
+| **In-Note Open & Scroll Jank** | 5.22% | 4.21% | 2.17% | **1.80%** | 2.43% | 2.06% |
+| **In-Note `≤ 8 ms` (120 Hz)** | 16.9% | 53.7% | 93.6% | **95.1%** | 92.2% | 91.3% |
+| **In-Note CPU (Ticks / Frame)** | 1.443 | 0.860 | 0.572 | 0.525 | 0.531 | **0.510** |
+| **In-Editor Combined PSS** | 332.9 MiB | 182.6 MiB (`:UI` + BG) | 103.8 MiB | 92.4 MiB | 95.8 MiB | **82.6 MiB** |
+| **Peak Kernel RSS (`VmHWM`, `:UI`)** | 582.5 MiB | 348.2 MiB | 231.3 MiB | **230.7 MiB** | 269.2 MiB | 267.8 MiB |
+| **Post-Close Retained PSS** | 305.6 MiB | 164.9 MiB (`:UI` + BG) | 100.4 MiB | 99.5 MiB | 100.8 MiB | **87.3 MiB** |
+| **Live WebViews / Peak Bitmaps** | 1 / 30 (32.94 MiB) | 1 / 8 (0.94 MiB) | **0 / 7 (1.29 MiB)** | **0 / 9 (1.41 MiB)** | **0 / 10 (1.60 MiB)** | **0 / 10 (1.60 MiB)** |
 
-- All builds were tested as non-debuggable Release APKs via identical ADB scripts on a Realme RMX3867 (Android 16, 120 Hz). LightNotes `v1.2.0`, LightNotes `v1.2.1`, LightNotes `v1.3.0`, and native ColorOS / Realme Notes ran at `dexopt: speed-profile`.
+- All builds were tested as non-debuggable Release APKs via identical ADB scripts on a Realme RMX3867 (Android 16, 120 Hz). LightNotes `v1.2.0`, `v1.2.1`, `v1.3.0`, `v1.3A`, and native ColorOS / Realme Notes ran at `dexopt: speed-profile`.
 - `*` Moto Notes was patched to remove Motorola framework dependencies for Realme compatibility, runs at `dexopt: verify` (no `.prof` baseline profile), and splits across two processes (`com.motorola.stylus` + `:UI`).
 - In-note tests opened and scrolled 4 notes in LightNotes (Markwon Preview mode) and ColorOS Notes (Rich View), and 3 notes in Moto Notes (1 Checklist + 2 Journal).
 - LightNotes `v1.2.1` splits lightweight list metadata (`note_metadata` with write-time preview pre-computation) from full note bodies and loads Markwon lazily on Preview—cutting home-list PSS to `76.2 MiB`, list CPU to `0.375` ticks/frame, and SQLite memory to `0.70 MiB` while maintaining `0.00%` list-scroll jank (`99.8% ≤ 8 ms`) across 2,394 notes.
 - LightNotes `v1.3.0` drops home-list PSS further to `63.7 MiB` (`192.2 MiB` peak RSS, `0.62 MiB` SQLite, `0.00%` list jank across 2,396 notes) via Room v5 schema pruning while adding the static 4-tab home bar, custom Folders dialog, Material 3 AI result sheet, and non-blocking fast-scroll overlays.
+- LightNotes [`v1.3A`](https://github.com/mt1240405/LightNotes/releases/tag/v1.3A) ([`no-scroll`](https://github.com/mt1240405/LightNotes/tree/no-scroll) branch) removes custom fast-scroll overlay views (`RecyclerFastScrollView` and editor `scrollThumb`), reaching **379.0 ms** cold start, **68.5 ms** hot resume, **54.3 MiB** list PSS (`189.3 MiB` peak RSS), **82.6 MiB** in-editor PSS, **0.510 ticks/frame** in-note CPU, and **87.3 MiB** post-close PSS.
 
 ---
 
