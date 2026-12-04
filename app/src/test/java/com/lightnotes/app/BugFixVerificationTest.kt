@@ -26,7 +26,6 @@ import com.lightnotes.app.security.BiometricHelper
 import com.lightnotes.app.storage.repository.LocalFolderRepository
 import com.lightnotes.app.storage.repository.LocalNoteRepository
 import com.lightnotes.app.ui.MainActivity
-import com.lightnotes.app.ui.home.RecyclerFastScrollView
 import com.lightnotes.app.ui.viewmodel.EditorViewModel
 import com.lightnotes.app.ui.viewmodel.NotesFilter
 import com.lightnotes.app.ui.viewmodel.NotesFilterType
@@ -319,7 +318,7 @@ class BugFixVerificationTest {
     }
 
     @Test
-    fun testFixedFolderTabsAreFourDefaultsAndFastScrollClampsBottom() {
+    fun testFixedFolderTabsAreFourDefaults() {
         val tabs = MainActivity.buildFixedFolderTabs()
         assertEquals(4, tabs.size)
         assertEquals(
@@ -332,35 +331,6 @@ class BugFixVerificationTest {
             tabs.map { it.filterType }
         )
         assertEquals(listOf("All Notes", "Favorites", "Archive", "Trash"), tabs.map { it.name })
-
-        // At fraction 1.0, linear list of 120 items (200px each) in a 1000px viewport stops at item 115 (115..119 visible), never past 119.
-        val linearTop = RecyclerFastScrollView.computeScrubTarget(
-            fraction = 0f,
-            itemCount = 120,
-            spanCount = 1,
-            viewportHeightPx = 1000,
-            avgRowHeightPx = 200f
-        )
-        assertEquals(RecyclerFastScrollView.ScrubTarget(0, 0), linearTop)
-
-        val linearBottom = RecyclerFastScrollView.computeScrubTarget(
-            fraction = 1f,
-            itemCount = 120,
-            spanCount = 1,
-            viewportHeightPx = 1000,
-            avgRowHeightPx = 200f
-        )
-        assertEquals(RecyclerFastScrollView.ScrubTarget(115, 0), linearBottom)
-
-        // At fraction 1.0, 2-column staggered grid of 120 items (60 rows * 200px) in 1000px viewport stops at row 55 (item 110).
-        val gridBottom = RecyclerFastScrollView.computeScrubTarget(
-            fraction = 1f,
-            itemCount = 120,
-            spanCount = 2,
-            viewportHeightPx = 1000,
-            avgRowHeightPx = 200f
-        )
-        assertEquals(RecyclerFastScrollView.ScrubTarget(110, 0), gridBottom)
     }
 
     @Test

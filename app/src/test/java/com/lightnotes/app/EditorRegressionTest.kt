@@ -484,20 +484,4 @@ class EditorRegressionTest {
             }
         }
     }
-
-    @Test
-    fun testNoteEditorScrollThumbAndMainFastScrollInflation() {
-        ActivityScenario.launch(NoteEditorActivity::class.java).use { scenario ->
-            scenario.onActivity { activity ->
-                val scrollThumb = activity.findViewById<View>(R.id.scrollThumb)
-                assertNotNull("scrollThumb must exist in activity_note_editor", scrollThumb)
-            }
-        }
-        ActivityScenario.launch(com.lightnotes.app.ui.MainActivity::class.java).use { scenario ->
-            scenario.onActivity { activity ->
-                val fastScroll = activity.findViewById<com.lightnotes.app.ui.home.RecyclerFastScrollView>(R.id.rvFastScroll)
-                assertNotNull("rvFastScroll overlay must exist in activity_main", fastScroll)
-            }
-        }
-    }
 }

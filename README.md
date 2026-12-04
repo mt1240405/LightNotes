@@ -5,21 +5,21 @@
 
 # ⚡ LightNotes
 
-### *The 2.54 MiB Local-First Technical Notebook for Android*
+### *The 2.53 MiB Local-First Technical Notebook for Android (`no-scroll`)*
 
 > **Open ➔ Write ➔ Read ➔ Share**  
 > *Local-first now. Sync-ready by design. Cloud when needed.*
 
 [![Android](https://img.shields.io/badge/Platform-Android%208.0%2B%20(API%2026%E2%80%9335)-3DDC84?style=flat-square&logo=android&logoColor=white)](https://developer.android.com)
-[![Release](https://img.shields.io/badge/Release-v1.3.0-FFB200?style=flat-square)](https://github.com/mt1240405/LightNotes/releases/tag/v1.3)
-[![APK Size](https://img.shields.io/badge/Release%20APK-2.54%20MiB-00E676?style=flat-square)](https://github.com/mt1240405/LightNotes/releases/tag/v1.3)
+[![Release](https://img.shields.io/badge/Release-v1.3A-FFB200?style=flat-square)](https://github.com/mt1240405/LightNotes/releases/tag/v1.3A)
+[![APK Size](https://img.shields.io/badge/Release%20APK-2.53%20MiB-00E676?style=flat-square)](https://github.com/mt1240405/LightNotes/releases/tag/v1.3A)
 [![UI](https://img.shields.io/badge/UI-100%25%20Native%20Views%20%2B%20M3-000000?style=flat-square)](https://m3.material.io)
 [![Refresh Rate](https://img.shields.io/badge/Display-144Hz%20Peak-7C4DFF?style=flat-square)](#-key-features)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue?style=flat-square)](LICENSE)
 
 <br/>
 
-**[📥 Download Latest Release APK (v1.3.0)](https://github.com/mt1240405/LightNotes/releases/tag/v1.3)** • **[📖 Architecture Guide](docs/ARCHITECTURE.md)** • **[📘 Complete User Guide](docs/USER_GUIDE.md)** • **[✅ Resolved Issues](docs/USER_GUIDE.md#9-known-issues--what-is-not-fixed-yet)** • **[📦 Import & Export Guide](HOW_TO_IMPORT_AND_EXPORT.md)** • **[🔄 Sync Specification](docs/SYNC_ARCHITECTURE.md)**
+**[📥 Download Latest Release APK (v1.3A)](https://github.com/mt1240405/LightNotes/releases/tag/v1.3A)** • **[📖 Architecture Guide](docs/ARCHITECTURE.md)** • **[📘 Complete User Guide](docs/USER_GUIDE.md)** • **[✅ Resolved Issues](docs/USER_GUIDE.md#9-known-issues--what-is-not-fixed-yet)** • **[📦 Import & Export Guide](HOW_TO_IMPORT_AND_EXPORT.md)** • **[🔄 Sync Specification](docs/SYNC_ARCHITECTURE.md)**
 
 <br/>
 
@@ -57,7 +57,7 @@ Modern default note applications on phones (ColorOS Notes, Samsung Notes, Apple 
 - `*` Moto Notes was patched to remove Motorola framework dependencies for Realme compatibility, runs at `dexopt: verify` (no `.prof` baseline profile), and splits across two processes (`com.motorola.stylus` + `:UI`).
 - In-note tests opened and scrolled 4 notes in LightNotes (Markwon Preview mode) and ColorOS Notes (Rich View), and 3 notes in Moto Notes (1 Checklist + 2 Journal).
 - LightNotes `v1.2.1` splits lightweight list metadata (`note_metadata` with write-time preview pre-computation) from full note bodies and loads Markwon lazily on Preview—cutting home-list PSS to `76.2 MiB`, list CPU to `0.375` ticks/frame, and SQLite memory to `0.70 MiB` while maintaining `0.00%` list-scroll jank (`99.8% ≤ 8 ms`) across 2,394 notes.
-- LightNotes `v1.3.0` drops home-list PSS further to `63.7 MiB` (`192.2 MiB` peak RSS, `0.62 MiB` SQLite, `0.00%` list jank across 2,396 notes) via Room v5 schema pruning while adding the static 4-tab home bar, custom Folders dialog, Material 3 AI result sheet, and non-blocking fast-scroll overlays.
+- LightNotes `v1.3.0` (`main`) drops home-list PSS further to `63.7 MiB` (`192.2 MiB` peak RSS, `0.62 MiB` SQLite, `0.00%` list jank across 2,396 notes) via Room v5 schema pruning while adding the static 4-tab home bar, custom Folders dialog, and Material 3 AI result sheet. The `no-scroll` branch (`v1.3A`) omits custom scrollbar overlay widgets (`RecyclerFastScrollView` / editor `scrollThumb`) to isolate native scrolling performance.
 
 ---
 
@@ -105,10 +105,10 @@ Modern default note applications on phones (ColorOS Notes, Samsung Notes, Apple 
 * **Spacious Tables & Code Blocks:** Custom `TableTheme` with `12dp` cell padding, styled `1dp` borders, and distinct header/odd row colors. Fenced code blocks sit on flat `#121214` backgrounds.
 * **Lightweight `/` Slash Command Menu:** Type `/` anywhere to trigger a floating menu for instant inserts (`H1`, `H2`, `Checkbox`, `Bullet`, `Number`, `Image`, `Code`, `Quote`, `AI`).
 
-### ↶ Pinned Undo/Redo, Formatting & Interactive Scrollbars
+### ↶ Pinned Undo/Redo & Formatting Controls
 * **Always in Reach:** Undo (`↶`) and Redo (`↷`) buttons are permanently pinned to the left of the bottom formatting toolbar—accessible instantly without horizontal scrolling while typing, alongside Bold, Italic, Heading, Bullet/Numbered Lists, Checklists, Image, Link, Code Block, Blockquote, and Horizontal Divider (`---`) controls.
 * **Adaptive Dimming:** Automatically dims (`alpha = 0.35f`) when the history stack is empty.
-* **Interactive Fast-Scroll Thumbs:** Non-blocking right-edge draggable scrollbar thumbs in both the home notes list (`RecyclerFastScrollView`, spanning strictly from right below the fixed folder bar to the bottom inset with bottom clamping at the last note) and editor/preview (`scrollThumb`) let you scrub through long notes and 2,400+ note libraries smoothly without blocking normal taps or overscrolling.
+* **Pure Native Scrolling (`no-scroll`):** Home list (`RecyclerView`) and editor (`NestedScrollView`) scroll natively without custom elevated scrollbar thumb overlays.
 
 ### 🗂️ Batch Multi-Select & Native ZIP Archive Export
 * **Contextual Selection Bar:** Tap the selection icon or long-press any note card to enter batch mode with tactile checkmarks and vivid `#FFB200` amber borders.
@@ -164,8 +164,8 @@ LightNotes enforces a strict **Release APK budget under 10 MB**. Verified measur
 
 | Variant | File | Size | Verification |
 |:---|:---|:---|:---|
-| **Release APK** | `app-release.apk` | **2.54 MiB** (`2,658,741` bytes) | **PASS (`v1.3.0`, 75% below 10 MB limit)** |
-| **Debug APK** | `app-debug.apk` | **8.14 MiB** (`8,537,392` bytes) | Clean unminified debug build (`v1.3.0`) |
+| **Release APK** | `app-release.apk` | **2.53 MiB** (`2,657,889` bytes) | **PASS (`v1.3A` `no-scroll`, 75% below 10 MB limit)** |
+| **Debug APK** | `app-debug.apk` | **8.13 MiB** (`8,520,072` bytes) | Clean unminified debug build (`v1.3A`) |
 
 ### How 5+ MB of Bloat Was Eliminated:
 * ✂️ **NDK / C++ Subsystem Removed:** Replaced native C++ search with pure Kotlin `SearchRanker` + SQLite FTS4 (**-2.5 MB**).
@@ -185,13 +185,13 @@ LightNotes is covered by 7 automated Robolectric + Espresso JVM test suites:
 .\gradlew.bat testDebugUnitTest
 ```
 
-* `EditorRegressionTest.kt`: Markdown parsing, undo/redo state preservation, interactive checkbox touch toggling, formatting shortcuts (`Ctrl+B/I/Z/Y`), horizontal divider (`---`) button & undo, fast-scroll view inflation, live unsaved text sharing.
+* `EditorRegressionTest.kt`: Markdown parsing, undo/redo state preservation, interactive checkbox touch toggling, formatting shortcuts (`Ctrl+B/I/Z/Y`), horizontal divider (`---`) button & undo, live unsaved text sharing.
 * `SearchAndFolderTest.kt`: FTS4 search ranking (title matches strictly prioritized), exclusion of deleted notes, folder filtering, and note lifecycle.
 * `SyncOutboxAndMigrationTest.kt`: Non-destructive Room `MIGRATION_2_3` from v2 (100% data preservation, canonical table recreation, UUID backfilling) and transactional outbox event logging.
 * `BackupAndSecurityTest.kt`: JSON backup round-trip, AES-256-GCM `.enotes` encrypted archives, conflict safety, biometric authentication gate.
 * `PerformanceBenchmarkTest.kt`: Search latency across 1,200 notes (< 100ms) and large 5,000-character Markdown rendering benchmark.
 * `MetadataSplitAndLazyPreviewTest.kt`: `MarkdownTextUtils.computePreview` truncation, `MIGRATION_2_3` through `MIGRATION_4_5` schema & backfill verification, atomic `@Transaction` DAO sync, and plain-text editor load vs. lazy Markwon Preview initialization.
-* `BugFixVerificationTest.kt`: API 28/29 biometric authenticators, search recency monotonicity, FTS special characters & archive filtering, code-fence checkboxes, backup/HeyTap fidelity, folder collision remapping, outbox `CREATE` preservation, 4 fixed default folder tabs & bottom-clamped `RecyclerFastScrollView` scrub targets, continued numbering / code-fence formatting, M3 AI result dialog inflation, and batch ZIP duplicate handling.
+* `BugFixVerificationTest.kt`: API 28/29 biometric authenticators, search recency monotonicity, FTS special characters & archive filtering, code-fence checkboxes, backup/HeyTap fidelity, folder collision remapping, outbox `CREATE` preservation, 4 fixed default folder tabs, continued numbering / code-fence formatting, M3 AI result dialog inflation, and batch ZIP duplicate handling.
 
 ---
 
@@ -209,7 +209,7 @@ cd LightNotes
 # Run JVM Unit Tests
 ./gradlew testDebugUnitTest
 
-# Build Optimized Release APK (2.54 MiB)
+# Build Optimized Release APK (2.53 MiB)
 ./gradlew assembleRelease
 # Output: app/build/outputs/apk/release/app-release.apk
 

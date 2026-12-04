@@ -1,5 +1,5 @@
 # LightNotes — System Architecture Document
-**Target Version:** LightNotes v1.3.0  
+**Target Version:** LightNotes v1.3A (`no-scroll` variant)
 **Status:** Living Engineering Standard  
 **Architectural North Star:** *Local-first now. Sync-ready by design. Cloud when needed.*  
 **Product Core Promise:** *Open -> Write -> Read -> Share*

@@ -1,5 +1,5 @@
 # LightNotes — System Architecture Document
-**Target Version:** LightNotes v1.3.0  
+**Target Version:** LightNotes v1.3A (`no-scroll` variant)
 **Status:** Living Engineering Standard  
 **Architectural North Star:** *Local-first now. Sync-ready by design. Cloud when needed.*  
 **Product Core Promise:** *Open -> Write -> Read -> Share*
@@ -177,10 +177,7 @@ The database transitions from Room v2 to Room v3 non-destructively using a robus
 * **Scrollable Formatting Tools:** Bold, Italic, Heading, Bullet List, Numbered List, Checklist, Image, Link, Code Block, Blockquote, and **Horizontal Divider (`btnInsertDivider`, `\n---\n` with `EditHistoryManager` undo/redo)** scroll smoothly horizontally to the right.
 * **Lightweight `/` Slash Command Popup:** Typing `/` opens an M3 `ListPopupWindow` for instant inline Markdown and AI inserts (`H1`, `H2`, `To-do`, `Bullet`, `Number`, `Image`, `Code`, `Quote`, `Divider`, `AI`).
 * **XML Theme & Navigation Contrast Alignment:** Shared drawable vectors (`ic_divider`, `ic_text_format`, `ic_image`) reference `@color/text_primary` directly, `Base.Theme.LightNotes` aligns Material 3 container/surface/outline/`colorOnSurfaceVariant` tokens with `colors.xml`, `values-v27`/`values-night-v27` themes toggle `android:windowLightNavigationBar` safely on API 27+, and `dialog_ai_result.xml` uses an outlined `28dp` M3 `MaterialCardView` with an inset `?attr/colorSurface` output card and responsive `Flow` pill buttons (`Copy` / `Append` / `Replace`).
-* **Static Fixed Home Header & 4-Tab Folder Bar (`activity_main.xml`):** Header toolbar, search bar, and a 4-column non-scrolling `GridLayoutManager` folder bar (**All Notes**, **Favorites**, **Archive**, **Trash**) remain permanently fixed above `homeContentContainer`, preventing notes from scrolling beneath the bar. Custom folders live in `btnFolders` (`showAllFoldersDialog()` with amber active-folder indicator).
-* **Interactive Scrollbar Thumbs:**
-  * **Home List (`RecyclerFastScrollView`):** Non-blocking `24dp` right-edge hit-strip overlay inside `homeContentContainer` spanning from right below the fixed folder bar (`4dp` top padding) down to the bottom inset (`systemBars.bottom`), synced via `AdapterDataObserver` + layout/scroll listeners across folders, triggering on launch/scroll (`2500ms` auto-fade), mapping `computeScrubTarget` to viewport range (`clampToBottom`) so scrubbing stops cleanly at the last note without blank overscroll.
-  * **Editor & Preview (`scrollThumb`):** Relative-delta draggable thumb (`scroll_thumb_pill.xml`, `#B38E8E93` idle / `#FFB200` pressed) bound to `NestedScrollView`, triggering on note open, scroll, and Preview toggle with `4000ms` auto-fade.
+* **Static Fixed Home Header & 4-Tab Folder Bar (`activity_main.xml`):** Header toolbar, search bar, and a 4-column non-scrolling `GridLayoutManager` folder bar (**All Notes**, **Favorites**, **Archive**, **Trash**) remain permanently fixed above `homeContentContainer`, preventing notes from scrolling beneath the bar. Custom folders live in `btnFolders` (`showAllFoldersDialog()` with amber active-folder indicator). Native list/editor scrolling runs without custom fast-scroll thumb overlays (`no-scroll`).
 
 ### 4.7 Zero-Dependency Full Markdown Document Export Pipeline (`PdfExportHelper`)
 * **Full Markdown PDF Rendering:** Exported PDFs render complete formatted Markdown (headings, bold, italic, bullet & numbered lists, interactive checkboxes, blockquotes, code blocks, styled tables, and synchronous inline images) without WebViews or third-party engines.
@@ -252,7 +249,7 @@ The codebase is backed by a 7-suite Robolectric + Espresso JVM test suite (`app/
    * Undo/Redo stack restoration and selection position preservation.
    * Physical hardware keyboard shortcuts (`Ctrl+B`, `Ctrl+I`, `Ctrl+Z`, `Ctrl+Y`).
    * Live unsaved text propagation to Android's native share intent.
-   * Horizontal divider (`btnInsertDivider`) insertion at cursor with `EditHistoryManager` undo support, plus `scrollThumb` and `RecyclerFastScrollView` layout inflation.
+   * Horizontal divider (`btnInsertDivider`) insertion at cursor with `EditHistoryManager` undo support.
    * Multi-line `<br>` variants, uneven column padding/truncation, and autolink normalization in tables.
    * Native `TableLayout` creation and 1dp border/palette styling.
    * Wide 4-column tables in PDF export with proportional weighted column distribution and zero text truncation.
@@ -286,7 +283,7 @@ The codebase is backed by a 7-suite Robolectric + Espresso JVM test suite (`app/
    * `NoteEditorActivity` plain-text load via `EXTRA_NOTE_ID` keeping `isMarkdownEngineInitialized() == false` until `btnToggleMode` switches to Preview.
 
 7. **`BugFixVerificationTest.kt`:**
-   * API 28/29 `BiometricHelper` authenticator combinations, `SearchRanker` normalized recency monotonicity, FTS4 special character `LIKE` escaping & archive exclusion, code-fence-aware checkboxes, backup/HeyTap fidelity & folder collision remapping, outbox `CREATE` preservation, 4 fixed default folder tabs & bottom-clamped `RecyclerFastScrollView` scrub targets, continued numbered-list / spaced code-block formatting, first-edit undo & trash non-resurrection, M3 AI result dialog inflation, and batch ZIP collision handling.
+   * API 28/29 `BiometricHelper` authenticator combinations, `SearchRanker` normalized recency monotonicity, FTS4 special character `LIKE` escaping & archive exclusion, code-fence-aware checkboxes, backup/HeyTap fidelity & folder collision remapping, outbox `CREATE` preservation, 4 fixed default folder tabs, continued numbered-list / spaced code-block formatting, first-edit undo & trash non-resurrection, M3 AI result dialog inflation, and batch ZIP collision handling.
 
 ---
 

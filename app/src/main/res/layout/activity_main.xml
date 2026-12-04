@@ -259,13 +259,6 @@
             android:paddingBottom="90dp"
             tools:listitem="@layout/item_note_card" />
 
-        <com.lightnotes.app.ui.home.RecyclerFastScrollView
-            android:id="@+id/rvFastScroll"
-            android:layout_width="32dp"
-            android:layout_height="match_parent"
-            android:layout_gravity="end"
-            android:elevation="4dp" />
-
         <!-- Empty State -->
         <LinearLayout
             android:id="@+id/layoutEmpty"

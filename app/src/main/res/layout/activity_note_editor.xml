@@ -163,7 +163,6 @@
         android:layout_height="0dp"
         android:fillViewport="true"
         android:clipToPadding="false"
-        android:scrollbars="none"
         android:paddingStart="20dp"
         android:paddingEnd="20dp"
         android:paddingBottom="24dp"
@@ -274,19 +273,6 @@
 
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
-
-    <View
-        android:id="@+id/scrollThumb"
-        android:layout_width="32dp"
-        android:layout_height="68dp"
-        android:layout_marginTop="8dp"
-        android:background="@drawable/scroll_thumb_pill"
-        android:clickable="true"
-        android:elevation="4dp"
-        android:focusable="true"
-        android:visibility="invisible"
-        app:layout_constraintEnd_toEndOf="@id/scrollView"
-        app:layout_constraintTop_toTopOf="@id/scrollView" />
 
     <!-- Single Compact Formatting Toolbar: Horizontally scrollable, docked above IME -->
     <!-- Single Compact Formatting Toolbar Container: Docked above IME / Navigation -->

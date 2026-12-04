@@ -1,6 +1,6 @@
 # LightNotes User Guide
 
-> **Applies to:** **LightNotes v1.3.0**
+> **Applies to:** **LightNotes v1.3A** (`no-scroll` variant)
 
 Welcome to **LightNotes** — a fast, private, offline-first notebook designed so you can open, write, read, and share your notes without clutter or account sign-ins.
 
@@ -14,7 +14,6 @@ When you open LightNotes, you land directly on your notes list:
 - **Total Note Count & Active Folder Indicator:** Below the search bar, the home screen displays how many notes match your current filter (along with the active custom folder name when viewing a custom folder).
 - **Pinned Notes:** Notes you pin always stay anchored at the top of the list so important reminders and daily lists stay within reach.
 - **List & Grid Views:** Tap the view toggle button in the top bar to switch between a single-column **List** view and a two-column **Grid** view.
-- **Fast-Scroll Thumb:** A right-edge non-blocking thumb spans cleanly below the static folder bar to the bottom of the screen for rapid scrubbing across 2,400+ notes without scrolling past the last note.
 
 ---
 

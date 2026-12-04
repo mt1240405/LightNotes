@@ -315,8 +315,6 @@ class NoteEditorActivity : AppCompatActivity() {
         binding.btnSearchNext.setOnClickListener { navigateSearchMatch(1) }
         binding.btnSearchPrev.setOnClickListener { navigateSearchMatch(-1) }
         binding.btnCloseSearch.setOnClickListener { closeSearchBar() }
-
-        setupScrollThumb()
     }
 
     private fun closeSearchBar() {
@@ -328,156 +326,6 @@ class NoteEditorActivity : AppCompatActivity() {
         clearPreviewSearchHighlights()
         binding.etSearchQuery.clearFocus()
         hideKeyboard()
-    }
-
-    private var triggerScrollThumbOnOpen: (() -> Unit)? = null
-
-    private fun setupScrollThumb() {
-        val scrollView = binding.scrollView
-        val scrollThumb = binding.scrollThumb
-
-        var isDragging = false
-        var initialTouchY = 0f
-        var initialThumbY = 0f
-        var cachedMaxScroll = 1
-        var cachedMaxThumbY = 1
-        var hasShownOnOpen = false
-
-        val fadeOutRunnable = Runnable {
-            if (!isDragging) {
-                scrollThumb.animate()
-                    .alpha(0f)
-                    .setDuration(250L)
-                    .withEndAction {
-                        if (!isDragging) {
-                            scrollThumb.visibility = View.INVISIBLE
-                        }
-                    }
-                    .start()
-            }
-        }
-
-        fun computeMaxScroll(): Int {
-            val childHeight = scrollView.getChildAt(0)?.height ?: 0
-            val availableHeight = (scrollView.height - scrollView.paddingTop - scrollView.paddingBottom).coerceAtLeast(0)
-            return (childHeight - availableHeight).coerceAtLeast(0)
-        }
-
-        fun computeMaxThumbY(): Int {
-            val thumbH = scrollThumb.height.takeIf { it > 0 } ?: (68 * resources.displayMetrics.density).toInt()
-            val verticalMargin = (16 * resources.displayMetrics.density).toInt() // 8dp top + 8dp bottom
-            val availableHeight = (scrollView.height - scrollView.paddingTop - scrollView.paddingBottom).coerceAtLeast(0)
-            return (availableHeight - thumbH - verticalMargin).coerceAtLeast(1)
-        }
-
-        fun showThumbAndScheduleFade() {
-            if (computeMaxScroll() > 0) {
-                scrollThumb.visibility = View.VISIBLE
-                scrollThumb.removeCallbacks(fadeOutRunnable)
-                scrollThumb.animate().cancel()
-                scrollThumb.alpha = 1f
-                if (!isDragging) {
-                    scrollThumb.postDelayed(fadeOutRunnable, 4000L)
-                }
-            }
-        }
-
-        fun syncThumbPosition(scrollY: Int) {
-            val maxScroll = computeMaxScroll()
-            if (maxScroll <= 0) {
-                scrollThumb.removeCallbacks(fadeOutRunnable)
-                scrollThumb.animate().cancel()
-                scrollThumb.alpha = 0f
-                scrollThumb.visibility = View.INVISIBLE
-                return
-            }
-            val maxThumbY = computeMaxThumbY()
-            scrollThumb.translationY = (scrollY.toFloat() / maxScroll.toFloat()).coerceIn(0f, 1f) * maxThumbY
-        }
-
-        triggerScrollThumbOnOpen = {
-            scrollView.post {
-                val maxScroll = computeMaxScroll()
-                if (maxScroll > 0) {
-                    syncThumbPosition(scrollView.scrollY)
-                    showThumbAndScheduleFade()
-                }
-            }
-        }
-
-        val updateThumbVisibility = {
-            val maxScroll = computeMaxScroll()
-            if (maxScroll > 0) {
-                syncThumbPosition(scrollView.scrollY)
-                if (!hasShownOnOpen) {
-                    hasShownOnOpen = true
-                    showThumbAndScheduleFade()
-                }
-            } else {
-                scrollThumb.removeCallbacks(fadeOutRunnable)
-                scrollThumb.animate().cancel()
-                scrollThumb.alpha = 0f
-                scrollThumb.visibility = View.INVISIBLE
-            }
-        }
-
-        scrollThumb.alpha = 0f
-        scrollThumb.visibility = View.INVISIBLE
-        scrollView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateThumbVisibility() }
-        scrollView.getChildAt(0)?.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateThumbVisibility() }
-
-        scrollView.setOnScrollChangeListener { _, _, scrollY, _, _ ->
-            if (!isDragging) {
-                val maxScroll = computeMaxScroll()
-                if (maxScroll > 0) {
-                    syncThumbPosition(scrollY)
-                    showThumbAndScheduleFade()
-                }
-            }
-        }
-
-        scrollThumb.setOnTouchListener { view, event ->
-            val maxScroll = computeMaxScroll()
-            if (maxScroll <= 0 || scrollThumb.visibility != View.VISIBLE) return@setOnTouchListener false
-
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    isDragging = true
-                    view.isPressed = true
-                    view.parent.requestDisallowInterceptTouchEvent(true)
-                    showThumbAndScheduleFade()
-
-                    cachedMaxScroll = maxScroll.coerceAtLeast(1)
-                    cachedMaxThumbY = computeMaxThumbY()
-
-                    initialTouchY = event.rawY
-                    initialThumbY = view.translationY
-                    true
-                }
-
-                MotionEvent.ACTION_MOVE -> {
-                    val deltaY = event.rawY - initialTouchY
-                    val newThumbY = (initialThumbY + deltaY).coerceIn(0f, cachedMaxThumbY.toFloat())
-                    view.translationY = newThumbY
-
-                    val scrollFraction = newThumbY / cachedMaxThumbY
-                    val targetScrollY = Math.round(scrollFraction * cachedMaxScroll)
-                    scrollView.scrollTo(0, targetScrollY)
-                    true
-                }
-
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    isDragging = false
-                    view.isPressed = false
-                    view.parent.requestDisallowInterceptTouchEvent(false)
-                    showThumbAndScheduleFade()
-                    view.performClick()
-                    true
-                }
-
-                else -> false
-            }
-        }
     }
 
     private fun initEditHistory() {
@@ -579,7 +427,6 @@ class NoteEditorActivity : AppCompatActivity() {
         } else {
             applyPreviewUiState(renderNow = false)
         }
-        triggerScrollThumbOnOpen?.invoke()
     }
 
     private fun updateMetadataBar(content: String, timestamp: Long = System.currentTimeMillis()) {
@@ -644,7 +491,6 @@ class NoteEditorActivity : AppCompatActivity() {
             binding.etNoteContent.requestFocus()
         }
         ViewCompat.requestApplyInsets(binding.editorRoot)
-        triggerScrollThumbOnOpen?.invoke()
     }
 
     private fun renderMarkdownPreview() {

@@ -1,8 +1,8 @@
 # LightNotes — Repository Context
 
 ## 1. Overview & Constraints
-- **Product:** Offline-first Android Markdown notebook (`com.lightnotes.app`, `minSdk = 26`, `targetSdk = 35`, `versionCode = 7`, `versionName = "1.3.0"`).
-- **Footprint & Dependencies:** Material 3 (`1.14.0`), true `#000000` OLED dark mode, `#FFB200` amber accent, zero WebViews, zero Coil/Glide, zero custom native JNI/C++ code, thread-safe double-checked singletons (`getInstance(context)` — no Hilt/Dagger/Koin), Release APK size `2.54 MiB` (`2,658,741` bytes, budget `< 10 MB`).
+- **Product:** Offline-first Android Markdown notebook (`com.lightnotes.app`, `minSdk = 26`, `targetSdk = 35`, `versionCode = 8`, `versionName = "1.3A"`, branch `no-scroll`).
+- **Footprint & Dependencies:** Material 3 (`1.14.0`), true `#000000` OLED dark mode, `#FFB200` amber accent, zero WebViews, zero Coil/Glide, zero custom native JNI/C++ code, thread-safe double-checked singletons (`getInstance(context)` — no Hilt/Dagger/Koin), Release APK size `2.53 MiB` (`2,657,889` bytes, budget `< 10 MB`).
 - **Entrypoints:**
   - `LightNotesApplication` (`LightNotesApplication.kt`) — Applies persisted `theme_mode` on startup via `UiFormatUtils.applyThemeMode`.
   - `MainActivity` (`ui/MainActivity.kt`) — Launcher, biometric lock gate + background re-lock + home-screen shortcut router, fixed non-scrolling top header + search + static 4-tab default folder bar (`All Notes`, `Favorites`, `Archive`, `Trash`), top-right `btnFolders` custom-folder picker & `+ New Folder` / `Manage...` dialog (amber tint + active folder name in note count), list/grid home (`homeContentContainer` strictly below folder bar), filter-scoped search, batch multi-select & ZIP export.
@@ -31,10 +31,9 @@
   - `MIGRATION_1_2` -> `MIGRATION_2_3` -> `MIGRATION_3_4` -> `MIGRATION_4_5` migrate cleanly without data loss, stepping `PRAGMA cache_size = -1024;` properly on open.
 - **`PreferencesRepository.kt`:** Double-checked singleton over Jetpack DataStore (`lightnotes_preferences`) storing `theme_mode`, `biometric_lock_enabled`, `ai_api_key`, `ai_endpoint`, and `ai_model`.
 
-### Home List (`MainActivity.kt`, `NotesViewModel.kt`, `NotesAdapter.kt`, `RecyclerFastScrollView.kt`)
+### Home List (`MainActivity.kt`, `NotesViewModel.kt`, `NotesAdapter.kt`)
 - `NotesViewModel.notesMetadata` scopes search within the active `NotesFilter` (`ALL`, `FAVORITES`, `FOLDER`, `ARCHIVE`, `TRASH`) and exposes folder CRUD (`createFolder`, `renameFolder`, `deleteFolder`) plus `runBatchAction` / `togglePin` accurate counts.
-- `FolderTabAdapter` renders the 4 static fixed default tabs (`All Notes`, `Favorites`, `Archive`, `Trash`) in a non-scrolling 4-column `GridLayoutManager` anchored above `homeContentContainer`, keeping custom folder selection/management in `btnFolders`.
-- `RecyclerFastScrollView` sits inside `homeContentContainer` spanning strictly from right below the fixed folder bar (`4dp` top padding) to the bottom inset (`systemBars.bottom`), re-attaches listeners safely in `onAttachedToWindow()`, ignores faded (`alpha < 0.05f`) touches, tracks adapter changes, and scrubs via row/viewport `computeScrubTarget` + post-layout `scheduleBottomClamp` so the list never scrolls past the last note.
+- `FolderTabAdapter` renders the 4 static fixed default tabs (`All Notes`, `Favorites`, `Archive`, `Trash`) in a non-scrolling 4-column `GridLayoutManager` anchored above `homeContentContainer`, keeping custom folder selection/management in `btnFolders`. Native scrolling runs without custom fast-scroll overlays (`no-scroll`).
 
 ### Editor, Markdown, Undo/Redo, AI & Export
 - **Plain-Text Open & Lazy Markwon (`NoteEditorActivity.kt`, `MarkdownEngine.kt`, `MarkdownTableHelper.kt`):** `MarkdownEngine` keeps separate lazy day/night `Markwon` instances (`markwonFor(isNight)`). Complex segments (Prose, Table, Image) are parsed/decoded off the UI thread and rendered via `MarkdownTableHelper.renderSegmentsIntoContainer` with `setParsedMarkdown`.
@@ -45,10 +44,10 @@
 ---
 
 ## 3. Verification & Test Suites (`app/src/test/java/com/lightnotes/app/`)
-Verified with `.\gradlew.bat testDebugUnitTest assembleDebug assembleRelease` (`43/43` tests passing across 7 Robolectric JVM suites, 0 failures, 0 skipped):
+Verified with `.\gradlew.bat testDebugUnitTest assembleDebug assembleRelease` (`42/42` tests passing across 7 Robolectric JVM suites, 0 failures, 0 skipped):
 - `BackupAndSecurityTest.kt` (4 tests: JSON round-trip, `.enotes` crypto, import conflict safety, biometric gate)
-- `BugFixVerificationTest.kt` (13 tests: API 28/29 biometrics, search monotonicity, FTS `_`/`%`/archive exclusion, code-fence checkboxes, backup/HeyTap fidelity, folder-collision remapping, outbox `CREATE` preservation, folder unlink, first-edit undo, trash non-resurrection, batch ZIP duplicate collisions, continued ordered lists + blank-spaced code blocks, 4 fixed default folder tabs + bottom-clamped fast-scroll math, and M3 AI result dialog inflation)
-- `EditorRegressionTest.kt` (14 tests: Markdown/table/checkbox rendering, `EditHistoryManager`, shortcuts, divider undo, scroll inflation, PDF/PNG/ZIP export)
+- `BugFixVerificationTest.kt` (13 tests: API 28/29 biometrics, search monotonicity, FTS `_`/`%`/archive exclusion, code-fence checkboxes, backup/HeyTap fidelity, folder-collision remapping, outbox `CREATE` preservation, folder unlink, first-edit undo, trash non-resurrection, batch ZIP duplicate collisions, continued ordered lists + blank-spaced code blocks, 4 fixed default folder tabs, and M3 AI result dialog inflation)
+- `EditorRegressionTest.kt` (13 tests: Markdown/table/checkbox rendering, `EditHistoryManager`, shortcuts, divider undo, PDF/PNG/ZIP export)
 - `MetadataSplitAndLazyPreviewTest.kt` (4 tests: `computePreview`, `MIGRATION_1_2`->`4_5` backfill & v5 schema/indices, `@Transaction` DAO sync, lazy Markwon init)
 - `PerformanceBenchmarkTest.kt` (2 tests: 1,200-note search & 5,000-char render timing)
 - `SearchAndFolderTest.kt` (4 tests: `SearchRanker`, folder filtering, note lifecycle)

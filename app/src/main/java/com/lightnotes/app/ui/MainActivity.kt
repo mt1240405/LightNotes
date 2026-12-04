@@ -244,8 +244,6 @@ class MainActivity : AppCompatActivity() {
                 listBottomPad
             )
 
-            binding.rvFastScroll.setPadding(0, (4 * density).toInt(), 0, systemBars.bottom)
-
             val fabParams = binding.fabAddNote.layoutParams as ViewGroup.MarginLayoutParams
             fabParams.bottomMargin = systemBars.bottom + (16 * density).toInt()
             binding.fabAddNote.layoutParams = fabParams
@@ -297,7 +295,6 @@ class MainActivity : AppCompatActivity() {
         updateLayoutManager()
         (binding.rvNotes.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
         binding.rvNotes.adapter = notesAdapter
-        binding.rvFastScroll.attachTo(binding.rvNotes)
     }
 
     private fun promptCreateFolderDialog() {
@@ -415,7 +412,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        binding.rvFastScroll.detach()
         super.onDestroy()
     }
 
