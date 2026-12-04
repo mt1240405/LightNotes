@@ -1,5 +1,7 @@
 # LightNotes User Guide
 
+> **Applies to:** **LightNotes v1.3.0**
+
 Welcome to **LightNotes** — a fast, private, offline-first notebook designed so you can open, write, read, and share your notes without clutter or account sign-ins.
 
 ---
@@ -9,9 +11,10 @@ Welcome to **LightNotes** — a fast, private, offline-first notebook designed s
 When you open LightNotes, you land directly on your notes list:
 
 - **Note Cards:** Each card shows the note's **title**, a short **preview** of the first line, a **checklist progress counter** (such as `2/5`) when the note has to-do items, and the **last updated** timestamp.
-- **Total Note Count:** Below the search bar, the home screen displays how many notes match your current folder or search.
+- **Total Note Count & Active Folder Indicator:** Below the search bar, the home screen displays how many notes match your current filter (along with the active custom folder name when viewing a custom folder).
 - **Pinned Notes:** Notes you pin always stay anchored at the top of the list so important reminders and daily lists stay within reach.
 - **List & Grid Views:** Tap the view toggle button in the top bar to switch between a single-column **List** view and a two-column **Grid** view.
+- **Fast-Scroll Thumb:** A right-edge non-blocking thumb spans cleanly below the static folder bar to the bottom of the screen for rapid scrubbing across 2,400+ notes without scrolling past the last note.
 
 ---
 
@@ -41,7 +44,7 @@ Tap the **+** button in the bottom-right corner to start a new note, or tap any 
 
 ## 4. Organizing & Finding Notes
 
-- **Top Filter Tabs:** Switch between **All Notes**, **Favorites**, **Archive**, **Trash**, and your single-level flat folders using the tabs near the top of the home screen.
+- **Static Folder Bar & Folders Button:** Switch cleanly across the 4 fixed default tabs (**All Notes**, **Favorites**, **Archive**, **Trash**) in a non-scrolling static bar below the search box, or tap the **Folders** icon in the top-right toolbar to browse, switch between, create, rename, or delete custom folders (the **Folders** icon highlights amber and shows the active folder name beside the note count).
 - **Move to Folder:** Inside a note, tap **`⋮` → `Move to folder...`** to assign the note to a folder or return it to the main list.
 - **Pin & Favorite:** Pin priority notes to keep them at the top, or mark notes as **Favorites** so they appear in the **Favorites** tab.
 - **Home Screen Shortcuts:** Inside a note, tap **`⋮` → `Add to Home screen`** to place a one-tap shortcut to that note directly on your phone's launcher.
@@ -93,12 +96,13 @@ LightNotes includes an optional **AI Assistant (Optional BYOK)** that is turned 
 
 ## 9. Known Issues & What Is Not Fixed Yet
 
-The following issues are known in the current build and have not been fixed yet:
+All previously tracked known issues listed in `v1.2.x` releases have been resolved in **LightNotes v1.3.0**:
 
-- **In-Note Search (`Find in note`):** Match counts currently ignore words in the note title, and the next/previous jump buttons do not move to the highlighted match.
-- **Unarchiving Notes:** Tapping **Unarchive** on an archived note fails to move it back and incorrectly shows a *"Note archived"* message.
-- **Pinned Notes in Archive & Trash:** Pinned notes cannot be archived until unpinned first, and the **Pin** option still appears inside Archive and Trash folders where pinning should not apply.
-- **Restoring from Trash:** There is currently no **Restore** button inside a note when opened directly from the Trash folder (use multi-select **Restore** from the Trash list instead).
-- **Folders Toolbar & "Add to Folder":** Folders currently appear in a scrolling bar at the top instead of keeping 4 quick folders with a dedicated **View Folders** icon button in the top-right corner, and the folder list fails to load when tapping **Add to folder** inside a note.
-- **Undo History on Formatting Toolbar:** Formatting toolbar buttons do not currently register as undoable steps.
-- **Formatting Toolbar Quirks:** The **Code Block** button does not insert a clean blank block with surrounding spacing, the **Numbered List** button only inserts `1.` instead of continuing the numbering, and the **Heading** button adds an extra space on every tap even when a heading `#` is already at the start of the line.
+- **In-Note Search (`Find in note`):** Searches both note title and body/preview matches dynamically and smoothly scrolls Edit, Preview, and Title views to the active match (`Previous`/`Next`).
+- **Unarchiving Notes:** Tapping **Unarchive** restores notes cleanly back to All Notes and displays `"Note restored from Archive"`.
+- **Pinned Notes in Archive & Trash:** Archiving and trashing protect pin/restore invariants, and Pin controls are guarded/hidden inside Archive and Trash views.
+- **Restoring from Trash:** Opening a trashed note shows read-only protection with **Restore note** and **Delete permanently** inside the **`⋮`** overflow menu.
+- **Folders Toolbar & "Add to Folder":** Home bar displays a fixed non-scrolling 4-tab row (**All Notes**, **Favorites**, **Archive**, **Trash**) beneath a static search/header area, custom folders are accessed and managed cleanly via the dedicated top-right **Folders** button, and **Move to folder...** inside notes eagerly loads all folders.
+- **Undo History on Formatting Toolbar:** Formatting toolbar buttons, `/` slash commands, gallery photos, horizontal dividers, and preview checkbox toggles register cleanly with undo/redo.
+- **Formatting Toolbar Quirks:** **Code Block** inserts clean blank-line-spaced ```` ``` ```` fences (or inline backticks for single-line selections), **Numbered List** continues sequential numbering (`2. `, `3. `, ...) after preceding numbered lines, and **Heading** cycles `#` -> `##` -> `###` -> clear without adding duplicate spaces.
+- **XML & Day/Night Theme Consistency:** Toolbar/editor vector drawables (`ic_divider`, `ic_text_format`, `ic_image`), M3 surface/border tokens across Light (`#F6F7F9`) and OLED Dark (`#000000`), and API 27+ light/dark navigation bar icon contrast (`values-v27` / `values-night-v27`) are unified.

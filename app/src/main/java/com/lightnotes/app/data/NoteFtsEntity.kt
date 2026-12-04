@@ -7,6 +7,5 @@ import androidx.room.Fts4
 @Entity(tableName = "notes_fts")
 data class NoteFtsEntity(
     val title: String,
-    val content: String,
-    val tagsCsv: String
+    val content: String
 )

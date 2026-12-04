@@ -1,5 +1,5 @@
 # LightNotes — System Architecture Document
-**Target Version:** LightNotes v1.2.1  
+**Target Version:** LightNotes v1.3.0  
 **Status:** Living Engineering Standard  
 **Architectural North Star:** *Local-first now. Sync-ready by design. Cloud when needed.*  
 **Product Core Promise:** *Open -> Write -> Read -> Share*
@@ -34,7 +34,7 @@ graph TD
     subgraph Layer 3: Storage & Persistence
         LocalNoteRepo["LocalNoteRepository"]
         LocalFolderRepo["LocalFolderRepository"]
-        AppDb["AppDatabase (Room v4 + PRAGMA cache_size = -1024)"]
+        AppDb["AppDatabase (Room v5 + PRAGMA cache_size = -1024)"]
         NoteDao["NoteDao (Abstract + @Transaction Sync)"]
         FolderDao["FolderDao"]
         SyncOutboxDao["SyncOutboxDao"]
@@ -87,7 +87,7 @@ graph TD
 
 ### Layer 2: Core Domain & Logic
 * **Responsibility:** Platform-independent business logic, data models, search ranking, and text manipulation.
-* **Domain Models & Metadata/Content Split (`v1.2.1`):**
+* **Domain Models & Metadata/Content Split (`v1.2.1`–`v1.3.0`):**
   * `Note`: UUID `globalId`, `title`, `content` (canonical Markdown), `folderGlobalId`, `createdAtUtc`, `updatedAtUtc`, `isPinned`, `isFavorite`, `isArchived`, `deletedAtUtc` (tombstone), `schemaVersion`, `revision`, `syncState`.
   * `NoteMetadata`: Lightweight home-list projection (`noteId`, `globalId`, `title`, `preview`, `updatedAt`, `isPinned`, `isFavorite`, `isArchived`, `deletedAtUtc`, `folderId`, `folderGlobalId`, `checklistChecked`, `checklistTotal`). Replaces the earlier `NoteIdRegistry` and `AdaptiveNoteCache` sliding-window cache, eliminating mid-scroll database queries and keeping `NotesAdapter` (`ListAdapter<NoteMetadata, NoteViewHolder>`) strictly zero-I/O and zero-parsing in `onBindViewHolder()`.
   * `Folder`: UUID `globalId`, `name`, `color`, `createdAtUtc`, `updatedAtUtc`, `deletedAtUtc`, `revision`, `syncState`.
@@ -96,10 +96,10 @@ graph TD
 * **Search Ranker:** Pure Kotlin title-weighted scoring algorithm prioritizing exact matches, title prefix matches, pinned items, and recency without NDK overhead.
 
 ### Layer 3: Storage & Persistence
-* **Responsibility:** SQLite database management, schema migrations (`MIGRATION_1_2`, `MIGRATION_2_3`, `MIGRATION_3_4`), transactional atomicity, and FTS virtual table maintenance.
+* **Responsibility:** SQLite database management, schema migrations (`MIGRATION_1_2`, `MIGRATION_2_3`, `MIGRATION_3_4`, `MIGRATION_4_5`), transactional atomicity, and FTS virtual table maintenance.
 * **Two-Table Architecture (`notes` + `note_metadata`):**
-  * `NoteMetadataEntity` (`note_metadata`) links to `NoteEntity` (`notes.id`) via `ForeignKey.CASCADE` and a unique index (`index_note_metadata_noteId`).
-  * `NoteMetadataEntity.computePreview(content)` computes `preview` at write time (up to the first `\n` or 100 characters, whichever comes first) and counts `- [ ]` / `- [x]` checkboxes in a single pass.
+  * `NoteMetadataEntity` (`note_metadata`) links to `NoteEntity` (`notes.id`) via `ForeignKey.CASCADE` with `noteId` as its primary key (no redundant secondary index).
+  * `NoteMetadataEntity.computePreview(content)` delegates to `MarkdownTextUtils.computePreview` (trimming leading blank lines up to the first `\n` or 100 characters) and code-fence-aware `MarkdownTextUtils.countCheckboxes` in a single pass.
   * `NoteDao` is an `abstract class` whose `@Transaction` methods (`insert`, `update`, `delete`, `togglePinSync`, `toggleFavoriteSync`, `updateFolderSync`, `emptyTrash`) atomically keep `notes` and `note_metadata` in sync.
   * `LocalNoteRepository` exposes `Flow<List<NoteMetadata>>` queries (`observeActiveMetadata`, `observeFavoriteMetadata`, `observeArchivedMetadata`, `observeDeletedMetadata`, `observeMetadataByFolder`, `searchMetadata`); `MainActivity` collects `NotesViewModel.notesMetadata` with `collectLatest` so superseded queries cancel immediately on search/folder/filter changes.
   * `AppDatabase.Callback.onOpen` executes `PRAGMA cache_size = -1024;` to bound SQLite page cache memory to 1 MiB.
@@ -110,9 +110,9 @@ graph TD
 
 ---
 
-## 3. Database Architecture & Room v3 Schema
+## 3. Database Architecture & Room v5 Schema
 
-### 3.1 Migration Strategy (`MIGRATION_2_3`)
+### 3.1 Migration Strategy (`MIGRATION_2_3` -> `MIGRATION_4_5`)
 The database transitions from Room v2 to Room v3 non-destructively using a robust **Canonical SQLite Table Recreation** pattern:
 * **Zero Data Loss Guarantee:** 100% of existing rows across `notes` and `folders` are preserved with full fidelity (all titles, contents, timestamps, pinned states, and favorite flags intact).
 * **Canonical Schema Recreation:** Rather than relying on fragile, incremental `ALTER TABLE` statements—which cannot drop columns or modify default value string representations across Android SQLite versions—`MIGRATION_2_3` inspects existing tables dynamically via `PRAGMA table_info` and reconstructs `notes` and `folders` via temporary tables (`notes_temp`, `folders_temp`). This pattern:
@@ -130,8 +130,8 @@ The database transitions from Room v2 to Room v3 non-destructively using a robus
   * Dormant legacy tables (`attachments`, `todos`, `note_tags`, `note_links`) are fully retained.
   * Secondary indices on `note_tags` (`index_note_tags_tag`, `index_note_tags_noteId`) and `note_links` (`index_note_links_sourceNoteId`, `index_note_links_targetTitle`) are explicitly created if absent.
 * **Local Outbox & FTS4 Maintenance:**
-  * `sync_outbox` table and compound indices (`syncStatus`, `createdAtUtc` & `entityId`, `localRevision`) are created for Stage A offline mutation capture.
-  * `notes_fts` FTS4 virtual table is refreshed and repopulated with active non-deleted notes, with content synchronization triggers regenerated in `onPostMigrate()`.
+  * `sync_outbox` table and compound indices (`syncStatus`, `createdAtUtc` & `entityId`, `localRevision`) are created for Stage A offline mutation capture, with pending `CREATE` events preserved across updates and row growth bounded at 5,000 events.
+  * `notes_fts` FTS4 virtual table is owned exclusively by Room `@Fts4` SQLite content triggers; `MIGRATION_3_4` introduces `note_metadata` and `MIGRATION_4_5` drops redundant legacy columns (`uuid`, `previewText`, `isDeleted`, `isLocked`, `isEncrypted`, `tagsCsv`, `reminderTime`, `tags`) + `index_note_metadata_noteId`, migrates `folders.updatedAt`, and backfills clean `MarkdownTextUtils.computePreview` + code-fence-aware `countCheckboxes`.
 
 ---
 
@@ -176,8 +176,10 @@ The database transitions from Room v2 to Room v3 non-destructively using a robus
 * **Fixed Thumb-Reach Controls:** The bottom toolbar anchors **Undo (`↶`)** and **Redo (`↷`)** fixed to the left of the container, outside the `HorizontalScrollView`. They are immediately accessible without horizontal scrolling during typing, dimming smoothly (`alpha = 0.35f`) when disabled.
 * **Scrollable Formatting Tools:** Bold, Italic, Heading, Bullet List, Numbered List, Checklist, Image, Link, Code Block, Blockquote, and **Horizontal Divider (`btnInsertDivider`, `\n---\n` with `EditHistoryManager` undo/redo)** scroll smoothly horizontally to the right.
 * **Lightweight `/` Slash Command Popup:** Typing `/` opens an M3 `ListPopupWindow` for instant inline Markdown and AI inserts (`H1`, `H2`, `To-do`, `Bullet`, `Number`, `Image`, `Code`, `Quote`, `Divider`, `AI`).
+* **XML Theme & Navigation Contrast Alignment:** Shared drawable vectors (`ic_divider`, `ic_text_format`, `ic_image`) reference `@color/text_primary` directly, `Base.Theme.LightNotes` aligns Material 3 container/surface/outline/`colorOnSurfaceVariant` tokens with `colors.xml`, `values-v27`/`values-night-v27` themes toggle `android:windowLightNavigationBar` safely on API 27+, and `dialog_ai_result.xml` uses an outlined `28dp` M3 `MaterialCardView` with an inset `?attr/colorSurface` output card and responsive `Flow` pill buttons (`Copy` / `Append` / `Replace`).
+* **Static Fixed Home Header & 4-Tab Folder Bar (`activity_main.xml`):** Header toolbar, search bar, and a 4-column non-scrolling `GridLayoutManager` folder bar (**All Notes**, **Favorites**, **Archive**, **Trash**) remain permanently fixed above `homeContentContainer`, preventing notes from scrolling beneath the bar. Custom folders live in `btnFolders` (`showAllFoldersDialog()` with amber active-folder indicator).
 * **Interactive Scrollbar Thumbs:**
-  * **Home List (`RecyclerFastScrollView`):** Non-blocking `24dp` right-edge hit-strip overlay anchored statically at `appBarLayout.height + 20px` top padding, synced via `AdapterDataObserver` + layout/scroll listeners across folders, triggering on launch/scroll (`2500ms` auto-fade) and scrubbing 1:1 via `scrollToPositionWithOffset`.
+  * **Home List (`RecyclerFastScrollView`):** Non-blocking `24dp` right-edge hit-strip overlay inside `homeContentContainer` spanning from right below the fixed folder bar (`4dp` top padding) down to the bottom inset (`systemBars.bottom`), synced via `AdapterDataObserver` + layout/scroll listeners across folders, triggering on launch/scroll (`2500ms` auto-fade), mapping `computeScrubTarget` to viewport range (`clampToBottom`) so scrubbing stops cleanly at the last note without blank overscroll.
   * **Editor & Preview (`scrollThumb`):** Relative-delta draggable thumb (`scroll_thumb_pill.xml`, `#B38E8E93` idle / `#FFB200` pressed) bound to `NestedScrollView`, triggering on note open, scroll, and Preview toggle with `4000ms` auto-fade.
 
 ### 4.7 Zero-Dependency Full Markdown Document Export Pipeline (`PdfExportHelper`)
@@ -230,7 +232,7 @@ The database transitions from Room v2 to Room v3 non-destructively using a robus
 | **C++17 NDK / JNI Search** | Native compiler overhead, ABI bloat, slow build times | Pure Kotlin `SearchRanker` + SQLite FTS4 | ~2.5 MB |
 | **KaTeX & JLaTeXMath** | Bundled JS/CSS web assets, heavy formula engine | Clean native text & Markwon core | ~1.8 MB |
 | **Mermaid Diagram Engine** | Bundled `mermaid.html` WebView bridge | Plain code fences & diagrams | ~1.2 MB |
-| **AI Assistant Client** | Legacy heavy AI client pruned as out of scope | Replaced in `v1.2.1` with a ~15 KB zero-SDK `HttpURLConnection` + `org.json` BYOK client | ~0.5 MB |
+| **AI Assistant Client** | Legacy heavy AI client pruned as out of scope | Zero-SDK `HttpURLConnection` + `org.json` BYOK client with Material 3 `dialog_ai_result.xml` output modal (`v1.3.0`) | ~0.5 MB |
 | **Developer Toolbox** | Niche formatting tools cluttering the editor | Clean lightweight scratchpad | ~0.4 MB |
 | **WebView PDF Exporter** | Heavy Chromium print compositor and custom CSS editor | Native plain text & `.md` share | ~1.1 MB |
 | **ZXing QR Codes** | Heavy barcode matrix generation libraries | Native Android Sharesheet | ~0.6 MB |
@@ -240,7 +242,7 @@ The database transitions from Room v2 to Room v3 non-destructively using a robus
 
 ## 6. Automated Test Coverage Matrix
 
-The codebase is backed by a 6-suite Robolectric + Espresso JVM test suite (`app/src/test/java/com/lightnotes/app/`):
+The codebase is backed by a 7-suite Robolectric + Espresso JVM test suite (`app/src/test/java/com/lightnotes/app/`):
 
 1. **`EditorRegressionTest.kt`:**
    * Plain-text typing and live text capture.
@@ -278,10 +280,13 @@ The codebase is backed by a 6-suite Robolectric + Espresso JVM test suite (`app/
    * In-memory search ranking latency across 1,200 generated notes (< 100ms).
    * Large 5,000+ character Markdown document rendering performance (< 1000ms under CPU emulation).
 6. **`MetadataSplitAndLazyPreviewTest.kt`:**
-   * `NoteMetadataEntity.computePreview` truncation at first `\n` or 100 characters.
-   * End-to-end `MIGRATION_2_3` + `MIGRATION_3_4` schema validation, `index_note_metadata_noteId` creation, and `note_metadata` backfill from `notes`.
+   * `MarkdownTextUtils.computePreview` leading-blank-line handling and truncation at first `\n` or 100 characters.
+   * End-to-end `MIGRATION_2_3` + `MIGRATION_3_4` + `MIGRATION_4_5` v5 schema validation and `note_metadata` backfill from `notes`.
    * Atomic `@Transaction` DAO sync (`insert`, `update`, `togglePinSync`, `toggleFavoriteSync`, `updateFolderSync`, `delete`) keeping `notes` and `note_metadata` synchronized.
    * `NoteEditorActivity` plain-text load via `EXTRA_NOTE_ID` keeping `isMarkdownEngineInitialized() == false` until `btnToggleMode` switches to Preview.
+
+7. **`BugFixVerificationTest.kt`:**
+   * API 28/29 `BiometricHelper` authenticator combinations, `SearchRanker` normalized recency monotonicity, FTS4 special character `LIKE` escaping & archive exclusion, code-fence-aware checkboxes, backup/HeyTap fidelity & folder collision remapping, outbox `CREATE` preservation, 4 fixed default folder tabs & bottom-clamped `RecyclerFastScrollView` scrub targets, continued numbered-list / spaced code-block formatting, first-edit undo & trash non-resurrection, M3 AI result dialog inflation, and batch ZIP collision handling.
 
 ---
 

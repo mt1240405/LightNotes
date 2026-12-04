@@ -133,7 +133,6 @@
                     android:layout_weight="1" />
 
                 <TextView
-                    android:id="@+id/tvFolderName"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:background="@drawable/bg_folder_tab_unselected"

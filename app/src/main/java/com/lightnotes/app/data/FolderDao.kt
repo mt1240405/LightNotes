@@ -17,27 +17,21 @@ interface FolderDao {
     @Query("SELECT * FROM folders WHERE deleted_at_utc IS NULL ORDER BY name ASC")
     suspend fun getAllFoldersSync(): List<FolderEntity>
 
-    @Query("SELECT * FROM folders WHERE id = :id LIMIT 1")
-    suspend fun getFolderById(id: Long): FolderEntity?
-
-    @Query("SELECT * FROM folders WHERE global_id = :globalId LIMIT 1")
+    @Query("SELECT * FROM folders WHERE global_id = :globalId AND deleted_at_utc IS NULL LIMIT 1")
     suspend fun getFolderByGlobalId(globalId: String): FolderEntity?
 
-    @Query("SELECT * FROM folders WHERE name = :name AND deleted_at_utc IS NULL LIMIT 1")
+    @Query("SELECT * FROM folders WHERE id = :id AND deleted_at_utc IS NULL LIMIT 1")
+    suspend fun getFolderById(id: Long): FolderEntity?
+
+    @Query("SELECT * FROM folders WHERE LOWER(name) = LOWER(:name) AND deleted_at_utc IS NULL LIMIT 1")
     suspend fun getFolderByName(name: String): FolderEntity?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(folder: FolderEntity): Long
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertAll(folders: List<FolderEntity>): List<Long>
-
     @Update
-    suspend fun update(folder: FolderEntity)
+    suspend fun update(folder: FolderEntity): Int
 
     @Delete
-    suspend fun delete(folder: FolderEntity)
-
-    @Query("DELETE FROM folders WHERE global_id = :globalId")
-    suspend fun deleteByGlobalId(globalId: String)
+    suspend fun delete(folder: FolderEntity): Int
 }

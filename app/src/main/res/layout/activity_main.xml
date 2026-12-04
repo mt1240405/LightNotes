@@ -1,20 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.coordinatorlayout.widget.CoordinatorLayout
+<LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
-    android:id="@+id/coordinatorLayout"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/bg_main"
-    android:fitsSystemWindows="false">
+    android:fitsSystemWindows="false"
+    android:orientation="vertical">
 
-    <com.google.android.material.appbar.AppBarLayout
+    <!-- Static Fixed Home Header + Search + 4-Tab Folder Bar -->
+    <LinearLayout
         android:id="@+id/appBarLayout"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@color/bg_main"
-        app:elevation="0dp">
+        android:orientation="vertical">
 
         <!-- Top Header Bar with 28sp ColorOS Title -->
         <androidx.appcompat.widget.Toolbar
@@ -24,8 +25,7 @@
             android:minHeight="?attr/actionBarSize"
             android:background="@color/bg_main"
             app:contentInsetStart="18dp"
-            app:contentInsetEnd="18dp"
-            app:layout_scrollFlags="scroll|enterAlways|snap">
+            app:contentInsetEnd="18dp">
 
             <LinearLayout
                 android:layout_width="wrap_content"
@@ -35,7 +35,6 @@
                 android:orientation="vertical">
 
                 <TextView
-                    android:id="@+id/tvAppTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Notes"
@@ -63,10 +62,20 @@
                 android:orientation="horizontal">
 
                 <ImageButton
+                    android:id="@+id/btnFolders"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:layout_marginEnd="2dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="View All Folders"
+                    android:src="@drawable/ic_folder"
+                    app:tint="@color/text_primary" />
+
+                <ImageButton
                     android:id="@+id/btnSelect"
                     android:layout_width="40dp"
                     android:layout_height="40dp"
-                    android:layout_marginEnd="4dp"
+                    android:layout_marginEnd="2dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="Select Notes"
                     android:src="@drawable/ic_check_circle_outline"
@@ -85,7 +94,7 @@
                     android:id="@+id/btnSettings"
                     android:layout_width="40dp"
                     android:layout_height="40dp"
-                    android:layout_marginStart="4dp"
+                    android:layout_marginStart="2dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="Settings"
                     android:src="@drawable/ic_settings"
@@ -211,88 +220,97 @@
                 android:layout_width="26dp"
                 android:layout_height="26dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
-                android:src="@drawable/ic_delete"
+                android:contentDescription="Clear search"
+                android:src="@drawable/ic_close"
                 android:visibility="gone"
                 app:tint="@color/text_hint" />
         </LinearLayout>
 
-        <!-- Horizontal Folder Filter Tabs -->
+        <!-- Static 4-Tab Default Folder Filter Bar -->
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/rvFolderTabs"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:paddingStart="16dp"
-            android:paddingEnd="16dp"
+            android:overScrollMode="never"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
             android:paddingBottom="10dp"
             android:clipToPadding="false"
             tools:listitem="@layout/item_folder_tab" />
 
-    </com.google.android.material.appbar.AppBarLayout>
-
-    <!-- Notes List / Grid -->
-    <androidx.recyclerview.widget.RecyclerView
-        android:id="@+id/rvNotes"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:clipToPadding="false"
-        android:paddingStart="11dp"
-        android:paddingEnd="11dp"
-        android:paddingTop="4dp"
-        android:paddingBottom="90dp"
-        app:layout_behavior="@string/appbar_scrolling_view_behavior"
-        tools:listitem="@layout/item_note_card" />
-
-    <com.lightnotes.app.ui.home.RecyclerFastScrollView
-        android:id="@+id/rvFastScroll"
-        android:layout_width="32dp"
-        android:layout_height="match_parent"
-        android:layout_gravity="end"
-        android:elevation="4dp" />
-
-    <!-- Empty State -->
-    <LinearLayout
-        android:id="@+id/layoutEmpty"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center"
-        android:gravity="center"
-        android:orientation="vertical"
-        android:visibility="gone">
-
-        <ImageView
-            android:layout_width="64dp"
-            android:layout_height="64dp"
-            android:src="@drawable/ic_folder"
-            app:tint="@color/text_hint" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:text="@string/empty_notes"
-            android:textColor="@color/text_primary"
-            android:textSize="16sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:text="@string/empty_notes_desc"
-            android:textColor="@color/text_hint"
-            android:textSize="13sp" />
     </LinearLayout>
 
-    <!-- ColorOS Circular Amber FAB -->
-    <com.google.android.material.floatingactionbutton.FloatingActionButton
-        android:id="@+id/fabAddNote"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom|end"
-        android:layout_margin="20dp"
-        android:contentDescription="New Note"
-        android:src="@drawable/ic_add"
-        style="@style/Widget.LightNotes.FAB" />
+    <!-- Fixed-Bounds Content Area Strictly Below the Folder Bar -->
+    <FrameLayout
+        android:id="@+id/homeContentContainer"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
 
-</androidx.coordinatorlayout.widget.CoordinatorLayout>
+        <!-- Notes List / Grid -->
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rvNotes"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:paddingStart="11dp"
+            android:paddingEnd="11dp"
+            android:paddingTop="4dp"
+            android:paddingBottom="90dp"
+            tools:listitem="@layout/item_note_card" />
+
+        <com.lightnotes.app.ui.home.RecyclerFastScrollView
+            android:id="@+id/rvFastScroll"
+            android:layout_width="32dp"
+            android:layout_height="match_parent"
+            android:layout_gravity="end"
+            android:elevation="4dp" />
+
+        <!-- Empty State -->
+        <LinearLayout
+            android:id="@+id/layoutEmpty"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <ImageView
+                android:layout_width="64dp"
+                android:layout_height="64dp"
+                android:src="@drawable/ic_folder"
+                app:tint="@color/text_hint" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:text="@string/empty_notes"
+                android:textColor="@color/text_primary"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="@string/empty_notes_desc"
+                android:textColor="@color/text_hint"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+        <!-- ColorOS Circular Amber FAB -->
+        <com.google.android.material.floatingactionbutton.FloatingActionButton
+            android:id="@+id/fabAddNote"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|end"
+            android:layout_margin="20dp"
+            android:contentDescription="New Note"
+            android:src="@drawable/ic_add"
+            style="@style/Widget.LightNotes.FAB" />
+
+    </FrameLayout>
+
+</LinearLayout>

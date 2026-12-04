@@ -4,13 +4,19 @@ import com.lightnotes.app.core.model.Note
 
 object SearchRanker {
 
+    private val WHITESPACE_REGEX = Regex("\\s+")
+
     fun rankNotes(query: String, notes: List<Note>): List<Note> {
         val trimmed = query.trim()
         if (trimmed.isEmpty() || notes.isEmpty()) return notes
 
         val queryLower = trimmed.lowercase()
-        val terms = queryLower.split(Regex("\\s+")).filter { it.isNotBlank() }
+        val terms = queryLower.split(WHITESPACE_REGEX).filter { it.isNotBlank() }
         if (terms.isEmpty()) return notes
+
+        val minUpdated = notes.minOf { it.updatedAtUtc }
+        val maxUpdated = notes.maxOf { it.updatedAtUtc }
+        val updatedSpan = (maxUpdated - minUpdated).coerceAtLeast(1L)
 
         val scored = mutableListOf<Pair<Note, Long>>()
 
@@ -47,8 +53,12 @@ object SearchRanker {
                 if (note.isPinned) score += 300L
                 // Favorite priority
                 if (note.isFavorite) score += 100L
-                // Recency factor (normalized)
-                val recencyScore = (note.updatedAtUtc / 1_000_000L) % 1000L
+                // Monotonic bounded recency factor (0..50) so newer notes always break ties
+                val recencyScore = if (maxUpdated > minUpdated) {
+                    ((note.updatedAtUtc - minUpdated) * 50L) / updatedSpan
+                } else {
+                    0L
+                }
                 score += recencyScore
 
                 scored.add(Pair(note, score))

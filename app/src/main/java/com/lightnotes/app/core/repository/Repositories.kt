@@ -7,9 +7,7 @@ import kotlinx.coroutines.flow.Flow
 
 interface NoteRepository {
     fun observeActiveNotes(): Flow<List<Note>>
-    fun observeArchivedNotes(): Flow<List<Note>>
     fun observeDeletedNotes(): Flow<List<Note>>
-    fun observeFavoriteNotes(): Flow<List<Note>>
     fun observeNotesByFolder(folderGlobalId: String): Flow<List<Note>>
     fun searchNotes(query: String): Flow<List<Note>>
     fun observeActiveMetadata(): Flow<List<NoteMetadata>>
@@ -28,6 +26,7 @@ interface NoteRepository {
     suspend fun unarchiveNote(globalId: String): Note?
     suspend fun moveToTrash(globalId: String): Note?
     suspend fun restoreFromTrash(globalId: String): Note?
+    suspend fun setFolder(globalId: String, folderId: Long?, folderGlobalId: String?): Note?
     suspend fun permanentlyDelete(globalId: String)
     suspend fun emptyTrash()
     suspend fun getAllNotesSync(): List<Note>

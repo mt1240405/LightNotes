@@ -53,6 +53,11 @@ object BackupService {
             obj.put("folder", folderName)
             obj.put("pinned", note.isPinned)
             obj.put("favorite", note.isFavorite)
+            obj.put("archived", note.isArchived)
+            obj.put("deleted", note.isDeleted)
+            if (note.deletedAtUtc != null) {
+                obj.put("deletedAtUtc", note.deletedAtUtc)
+            }
             notesArray.put(obj)
         }
         root.put("notes", notesArray)
@@ -65,11 +70,18 @@ object BackupService {
             obj.put("name", folder.name)
             obj.put("color", folder.color)
             obj.put("createdAt", folder.createdAtUtc)
+            obj.put("updatedAt", folder.updatedAtUtc)
             foldersArray.put(obj)
         }
         root.put("folders", foldersArray)
 
         return root.toString(2)
+    }
+
+    private fun optStringOrNull(obj: JSONObject, key: String): String? {
+        if (obj.isNull(key)) return null
+        val value = obj.optString(key, "")
+        return value.takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
     }
 
     fun parseFromJson(jsonString: String): Pair<List<Note>, List<Folder>> {
@@ -83,17 +95,19 @@ object BackupService {
         if (foldersArray != null) {
             for (i in 0 until foldersArray.length()) {
                 val obj = foldersArray.getJSONObject(i)
-                val id = obj.optString("id", UUID.randomUUID().toString())
-                val name = obj.getString("name")
-                val color = obj.optString("color", "#FFB200")
-                val createdAt = obj.optLong("createdAt", System.currentTimeMillis())
+                val id = optStringOrNull(obj, "id")?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: UUID.randomUUID().toString()
+                val name = obj.getString("name").trim()
+                val color = optStringOrNull(obj, "color") ?: "#FFB200"
+                val createdAt = obj.optLong("createdAt", 0L).takeIf { it > 0L } ?: System.currentTimeMillis()
+                val updatedAt = obj.optLong("updatedAt", 0L).takeIf { it > 0L } ?: createdAt
 
                 val folder = Folder(
                     globalId = id,
                     name = name,
                     color = color,
                     createdAtUtc = createdAt,
-                    updatedAtUtc = createdAt,
+                    updatedAtUtc = updatedAt,
                     revision = 1L,
                     syncState = SyncState.LOCAL_ONLY
                 )
@@ -106,21 +120,24 @@ object BackupService {
         if (notesArray != null) {
             for (i in 0 until notesArray.length()) {
                 val obj = notesArray.getJSONObject(i)
-                val globalId = obj.optString("id", obj.optString("uuid", UUID.randomUUID().toString()))
-                val title = obj.optString("title", "")
-                val content = obj.optString("content", "")
-                val createdAt = obj.optLong("createdAt", System.currentTimeMillis())
-                val updatedAt = obj.optLong("updatedAt", System.currentTimeMillis())
-                val folderName = obj.optString("folder", "")
+                val globalId = (optStringOrNull(obj, "id") ?: optStringOrNull(obj, "uuid"))
+                    ?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: UUID.randomUUID().toString()
+                val title = optStringOrNull(obj, "title") ?: ""
+                val content = optStringOrNull(obj, "content") ?: ""
+                val createdAt = obj.optLong("createdAt", 0L).takeIf { it > 0L } ?: 0L
+                val updatedAt = obj.optLong("updatedAt", 0L).takeIf { it > 0L } ?: createdAt
+                val folderName = optStringOrNull(obj, "folder") ?: ""
                 val folderGlobalId = if (folderName.isNotBlank()) {
-                    folderNameToGlobalId.getOrPut(folderName) {
+                    folderNameToGlobalId.getOrPut(folderName.trim()) {
                         val newFolderId = UUID.randomUUID().toString()
+                        val ts = if (createdAt > 0L) createdAt else System.currentTimeMillis()
                         folders.add(
                             Folder(
                                 globalId = newFolderId,
-                                name = folderName,
-                                createdAtUtc = createdAt,
-                                updatedAtUtc = createdAt
+                                name = folderName.trim(),
+                                createdAtUtc = ts,
+                                updatedAtUtc = ts
                             )
                         )
                         newFolderId
@@ -130,8 +147,11 @@ object BackupService {
                 val isPinned = obj.optBoolean("pinned", obj.optBoolean("isPinned", false))
                 val isFavorite = obj.optBoolean("favorite", obj.optBoolean("isFavorite", false))
                 val isArchived = obj.optBoolean("archived", obj.optBoolean("isArchived", false))
-                val isDeleted = obj.optBoolean("deleted", obj.optBoolean("isDeleted", false))
-                val deletedAtUtc = if (isDeleted) updatedAt else null
+                val explicitDeletedAt = obj.optLong("deletedAtUtc", -1L).takeIf { it > 0L }
+                val isDeleted = obj.optBoolean("deleted", obj.optBoolean("isDeleted", false)) || explicitDeletedAt != null
+                val deletedAtUtc = explicitDeletedAt ?: if (isDeleted) {
+                    if (updatedAt > 0L) updatedAt else System.currentTimeMillis()
+                } else null
 
                 notes.add(
                     Note(
@@ -139,8 +159,8 @@ object BackupService {
                         title = title,
                         content = content,
                         folderGlobalId = folderGlobalId,
-                        createdAtUtc = createdAt,
-                        updatedAtUtc = updatedAt,
+                        createdAtUtc = if (createdAt > 0L) createdAt else System.currentTimeMillis(),
+                        updatedAtUtc = if (updatedAt > 0L) updatedAt else createdAt,
                         isPinned = isPinned,
                         isFavorite = isFavorite,
                         isArchived = isArchived,

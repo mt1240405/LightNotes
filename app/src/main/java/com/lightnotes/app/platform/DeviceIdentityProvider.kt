@@ -5,12 +5,14 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.lightnotes.app.data.dataStore
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.UUID
 
 class DeviceIdentityProvider private constructor(private val context: Context) {
 
     private val KEY_DEVICE_ID = stringPreferencesKey("sync_device_id")
+    private val idMutex = Mutex()
 
     @Volatile
     private var cachedDeviceId: String? = null
@@ -18,23 +20,20 @@ class DeviceIdentityProvider private constructor(private val context: Context) {
     suspend fun getOrGenerateDeviceId(): String {
         cachedDeviceId?.let { return it }
 
-        val prefs = context.dataStore.data.first()
-        val existing = prefs[KEY_DEVICE_ID]
-        if (!existing.isNullOrBlank()) {
-            cachedDeviceId = existing
-            return existing
-        }
+        return idMutex.withLock {
+            cachedDeviceId?.let { return@withLock it }
 
-        val newId = UUID.randomUUID().toString()
-        context.dataStore.edit { it[KEY_DEVICE_ID] = newId }
-        cachedDeviceId = newId
-        return newId
-    }
+            val prefs = context.dataStore.data.first()
+            val existing = prefs[KEY_DEVICE_ID]
+            if (!existing.isNullOrBlank()) {
+                cachedDeviceId = existing
+                return@withLock existing
+            }
 
-    fun getDeviceIdSync(): String {
-        cachedDeviceId?.let { return it }
-        return runBlocking {
-            getOrGenerateDeviceId()
+            val newId = UUID.randomUUID().toString()
+            context.dataStore.edit { it[KEY_DEVICE_ID] = newId }
+            cachedDeviceId = newId
+            newId
         }
     }
 
@@ -44,9 +43,9 @@ class DeviceIdentityProvider private constructor(private val context: Context) {
 
         fun getInstance(context: Context): DeviceIdentityProvider {
             return INSTANCE ?: synchronized(this) {
-                val instance = DeviceIdentityProvider(context.applicationContext)
-                INSTANCE = instance
-                instance
+                INSTANCE ?: DeviceIdentityProvider(context.applicationContext).also {
+                    INSTANCE = it
+                }
             }
         }
     }

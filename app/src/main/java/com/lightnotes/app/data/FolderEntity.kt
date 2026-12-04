@@ -2,12 +2,19 @@ package com.lightnotes.app.data
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.lightnotes.app.core.model.Folder
 import com.lightnotes.app.core.model.SyncState
 import java.util.UUID
 
-@Entity(tableName = "folders")
+@Entity(
+    tableName = "folders",
+    indices = [
+        Index(value = ["global_id"]),
+        Index(value = ["name"])
+    ]
+)
 data class FolderEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0,
@@ -16,6 +23,7 @@ data class FolderEntity(
     var name: String = "",
     var color: String = "#FFB200",
     var createdAt: Long = System.currentTimeMillis(),
+    var updatedAt: Long = createdAt,
     @ColumnInfo(name = "deleted_at_utc")
     var deletedAtUtc: Long? = null,
     @ColumnInfo(name = "revision", defaultValue = "1")
@@ -24,7 +32,9 @@ data class FolderEntity(
     var syncState: String = "LOCAL_ONLY"
 ) {
     fun toDomain(): Folder {
-        val effectiveGlobalId = if (globalId.isNotBlank()) globalId else UUID.randomUUID().toString()
+        val effectiveGlobalId = globalId.ifBlank {
+            UUID.nameUUIDFromBytes("folder:$id:$createdAt:$name".toByteArray()).toString()
+        }
         val effectiveSyncState = try {
             SyncState.valueOf(syncState)
         } catch (_: Exception) {
@@ -36,7 +46,7 @@ data class FolderEntity(
             name = name,
             color = color,
             createdAtUtc = createdAt,
-            updatedAtUtc = createdAt,
+            updatedAtUtc = updatedAt,
             deletedAtUtc = deletedAtUtc,
             revision = revision,
             syncState = effectiveSyncState
@@ -51,6 +61,7 @@ data class FolderEntity(
                 name = folder.name,
                 color = folder.color,
                 createdAt = folder.createdAtUtc,
+                updatedAt = folder.updatedAtUtc,
                 deletedAtUtc = folder.deletedAtUtc,
                 revision = folder.revision,
                 syncState = folder.syncState.name

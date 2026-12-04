@@ -2,8 +2,8 @@ package com.lightnotes.app.data
 
 import androidx.room.Entity
 import androidx.room.ForeignKey
-import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.lightnotes.app.core.markdown.MarkdownTextUtils
 import com.lightnotes.app.core.model.NoteMetadata
 
 @Entity(
@@ -15,9 +15,6 @@ import com.lightnotes.app.core.model.NoteMetadata
             childColumns = ["noteId"],
             onDelete = ForeignKey.CASCADE
         )
-    ],
-    indices = [
-        Index(value = ["noteId"], unique = true)
     ]
 )
 data class NoteMetadataEntity(
@@ -53,57 +50,24 @@ data class NoteMetadataEntity(
     )
 
     companion object {
-        private const val PREVIEW_MAX_CHARS = 100
+        fun computePreview(content: String): String = MarkdownTextUtils.computePreview(content)
 
-        fun computePreview(content: String): String {
-            if (content.isEmpty()) return ""
-            val newlineIdx = content.indexOf('\n')
-            val end = when {
-                newlineIdx in 0..PREVIEW_MAX_CHARS -> newlineIdx
-                content.length > PREVIEW_MAX_CHARS -> PREVIEW_MAX_CHARS
-                else -> content.length
-            }
-            return content.substring(0, end)
-        }
-
-        fun fromNoteEntity(note: NoteEntity, resolvedNoteId: Long = note.id): NoteMetadataEntity {
-            var checked = 0
-            var total = 0
-            val content = note.content
-            var i = 0
-            val len = content.length
-            while (i + 4 < len) {
-                if (content[i] == '-' && content[i + 1] == ' ' && content[i + 2] == '[' && content[i + 4] == ']') {
-                    val mark = content[i + 3]
-                    if (mark == ' ') {
-                        total++
-                        i += 5
-                        continue
-                    } else if (mark == 'x' || mark == 'X') {
-                        checked++
-                        total++
-                        i += 5
-                        continue
-                    }
-                }
-                i++
-            }
-            val effectiveGlobalId = note.globalId.ifBlank { note.uuid }
-            val effectiveDeletedAt = note.deletedAtUtc ?: if (note.isDeleted) note.updatedAt else null
+        fun fromNoteEntity(note: NoteEntity, resolvedNoteId: Long): NoteMetadataEntity {
+            val counts = MarkdownTextUtils.countCheckboxes(note.content)
             return NoteMetadataEntity(
                 noteId = resolvedNoteId,
-                globalId = effectiveGlobalId,
+                globalId = note.globalId,
                 title = note.title,
-                preview = computePreview(content),
+                preview = computePreview(note.content),
                 updatedAt = note.updatedAt,
                 isPinned = note.isPinned,
                 isFavorite = note.isFavorite,
                 isArchived = note.isArchived,
-                deletedAtUtc = effectiveDeletedAt,
+                deletedAtUtc = note.deletedAtUtc,
                 folderId = note.folderId,
                 folderGlobalId = note.folderGlobalId,
-                checklistChecked = checked,
-                checklistTotal = total
+                checklistChecked = counts.checked,
+                checklistTotal = counts.total
             )
         }
     }

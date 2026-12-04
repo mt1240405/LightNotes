@@ -1,21 +1,25 @@
 <resources>
     <!-- Base Application Theme: M3 Expressive / Material 3 -->
-    <style name="Theme.LightNotes" parent="Theme.Material3Expressive.DayNight.NoActionBar">
+    <style name="Base.Theme.LightNotes" parent="Theme.Material3Expressive.DayNight.NoActionBar">
         <item name="colorPrimary">@color/brand_amber</item>
-        <item name="colorOnPrimary">#1A1A1A</item>
+        <item name="colorOnPrimary">@color/fab_icon</item>
         
         <!-- Disable M3 surface tonal elevation overlays to prevent muddy greys -->
         <item name="elevationOverlayEnabled">false</item>
         
-        <item name="colorSurface">#F7F7F9</item>
+        <item name="colorSurface">@color/bg_main</item>
         <item name="colorOnSurface">@color/text_primary</item>
-        <item name="colorSurfaceContainerLowest">#FFFFFF</item>
-        <item name="colorSurfaceContainer">#FFFFFF</item>
-        <item name="colorSurfaceContainerHigh">#F0F1F5</item>
-        <item name="colorOutlineVariant">#E6E6EA</item>
+        <item name="colorOnSurfaceVariant">@color/text_secondary</item>
+        <item name="colorSurfaceContainerLowest">@color/bg_surface</item>
+        <item name="colorSurfaceContainerLow">@color/bg_surface</item>
+        <item name="colorSurfaceContainer">@color/card_bg</item>
+        <item name="colorSurfaceContainerHigh">@color/search_fill</item>
+        <item name="colorSurfaceContainerHighest">@color/divider</item>
+        <item name="colorOutlineVariant">@color/card_border</item>
+        <item name="colorControlNormal">@color/text_primary</item>
 
-        <item name="android:colorBackground">#F7F7F9</item>
-        <item name="android:windowBackground">#F7F7F9</item>
+        <item name="android:colorBackground">@color/bg_main</item>
+        <item name="android:windowBackground">@color/bg_main</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">true</item>
@@ -33,6 +37,8 @@
         <!-- M3 PopupMenu Style -->
         <item name="popupMenuStyle">@style/Widget.LightNotes.PopupMenu</item>
     </style>
+
+    <style name="Theme.LightNotes" parent="Base.Theme.LightNotes" />
 
     <style name="Widget.LightNotes.PopupMenu" parent="Widget.Material3.PopupMenu">
         <item name="android:popupBackground">@drawable/bg_m3_popup_surface</item>
@@ -63,28 +69,11 @@
         <item name="rippleColor">@color/brand_amber_ripple</item>
     </style>
 
-    <style name="Widget.LightNotes.Toolbar" parent="Widget.Material3.Toolbar">
-        <item name="titleTextColor">@color/text_primary</item>
-        <item name="subtitleTextColor">@color/text_secondary</item>
-        <item name="android:background">?attr/colorSurface</item>
-    </style>
-
     <style name="Widget.LightNotes.FAB" parent="Widget.Material3.FloatingActionButton.Primary">
         <item name="backgroundTint">@color/brand_amber</item>
         <item name="tint">@color/fab_icon</item>
         <item name="elevation">2dp</item>
         <item name="borderWidth">0dp</item>
         <item name="fabCustomSize">52dp</item>
-    </style>
-
-    <style name="Widget.LightNotes.TabButton" parent="Widget.Material3.Button.TextButton">
-        <item name="android:textSize">13sp</item>
-        <item name="android:fontFamily">sans-serif-medium</item>
-        <item name="android:insetTop">0dp</item>
-        <item name="android:insetBottom">0dp</item>
-        <item name="android:paddingStart">12dp</item>
-        <item name="android:paddingEnd">12dp</item>
-        <item name="android:minHeight">32dp</item>
-        <item name="cornerRadius">6dp</item>
     </style>
 </resources>

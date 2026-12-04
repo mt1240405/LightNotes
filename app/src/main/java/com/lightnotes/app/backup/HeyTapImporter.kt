@@ -2,16 +2,19 @@ package com.lightnotes.app.backup
 
 import com.lightnotes.app.core.model.Note
 import com.lightnotes.app.core.model.SyncState
-import com.lightnotes.app.data.NoteEntity
 import org.json.JSONObject
+import java.nio.charset.StandardCharsets
 import java.text.SimpleDateFormat
 import java.util.Locale
+import java.util.TimeZone
 import java.util.UUID
 
 object HeyTapImporter {
 
-    fun parseHeyTapBackup(jsonString: String): List<NoteEntity> {
-        return parseHeyTapBackupDomain(jsonString).map { NoteEntity.fromDomain(it) }
+    private fun optStringOrNull(obj: JSONObject, key: String): String {
+        if (obj.isNull(key)) return ""
+        val value = obj.optString(key, "")
+        return if (value.equals("null", ignoreCase = true)) "" else value
     }
 
     fun parseHeyTapBackupDomain(jsonString: String): List<Note> {
@@ -21,12 +24,13 @@ object HeyTapImporter {
 
         for (i in 0 until array.length()) {
             val obj = array.getJSONObject(i)
-            val listTitle = obj.optString("listTitle", "").trim()
-            val listTime = obj.optString("listTime", "")
-            val fullHeaderTime = obj.optString("fullHeaderTime", "")
+            val listTitle = optStringOrNull(obj, "listTitle").trim()
+            val listTime = optStringOrNull(obj, "listTime")
+            val fullHeaderTime = optStringOrNull(obj, "fullHeaderTime")
+            val sourceId = optStringOrNull(obj, "id").ifBlank { optStringOrNull(obj, "uuid") }
             val isPinned = obj.optBoolean("isPinned", false)
-            val rawText = obj.optString("rawText", "")
-            val htmlContent = obj.optString("htmlContent", "")
+            val rawText = optStringOrNull(obj, "rawText")
+            val htmlContent = optStringOrNull(obj, "htmlContent")
 
             val noteContent = if (htmlContent.isNotBlank()) {
                 htmlToMarkdown(htmlContent)
@@ -41,10 +45,18 @@ object HeyTapImporter {
             }
 
             val timestamp = parseDateTime(fullHeaderTime.ifBlank { listTime })
+            val stableSeed = if (sourceId.isNotBlank()) {
+                "heytap:id:$sourceId"
+            } else {
+                "heytap:content:$title|$timestamp|$noteContent"
+            }
+            val deterministicId = UUID.nameUUIDFromBytes(
+                stableSeed.toByteArray(StandardCharsets.UTF_8)
+            ).toString()
 
             notes.add(
                 Note(
-                    globalId = UUID.randomUUID().toString(),
+                    globalId = deterministicId,
                     title = title,
                     content = noteContent,
                     isPinned = isPinned,
@@ -59,28 +71,36 @@ object HeyTapImporter {
 
     private fun extractTitleFromContent(content: String): String {
         val firstLine = content.lines().firstOrNull { it.isNotBlank() } ?: "Untitled Note"
-        return firstLine.removePrefix("#").removePrefix("##").trim().take(40)
+        return firstLine.trimStart('#', ' ', '\t').trim().take(40).ifBlank { "Untitled Note" }
     }
 
     fun parseDateTime(dateStr: String): Long {
         if (dateStr.isBlank()) return System.currentTimeMillis()
 
-        var cleaned = dateStr.replace(Regex("(\\d+)(st|nd|rd|th)"), "$1")
-        cleaned = cleaned.replace("Sept", "Sep").trim()
+        var cleaned = dateStr.replace(Regex("(\\d+)(st|nd|rd|th)", RegexOption.IGNORE_CASE), "$1")
+        cleaned = cleaned.replace(Regex("\\bSept\\b", RegexOption.IGNORE_CASE), "Sep").trim()
 
         val formats = arrayOf(
-            "MMM d,yyyy HH:mm",
-            "MMM d, yyyy HH:mm",
-            "MMM d,yyyy",
-            "MMM d, yyyy",
-            "yyyy-MM-dd HH:mm:ss",
-            "yyyy-MM-dd'T'HH:mm:ss"
+            "yyyy-MM-dd'T'HH:mm:ss'Z'" to true,
+            "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'" to true,
+            "yyyy-MM-dd'T'HH:mm:ss" to false,
+            "yyyy-MM-dd HH:mm:ss" to false,
+            "MMM d,yyyy h:mm a" to false,
+            "MMM d, yyyy h:mm a" to false,
+            "MMM d,yyyy HH:mm" to false,
+            "MMM d, yyyy HH:mm" to false,
+            "MMM d,yyyy" to false,
+            "MMM d, yyyy" to false
         )
 
-        for (pattern in formats) {
+        for ((pattern, isUtc) in formats) {
             try {
-                val sdf = SimpleDateFormat(pattern, Locale.ENGLISH)
-                sdf.isLenient = true
+                val sdf = SimpleDateFormat(pattern, Locale.ENGLISH).apply {
+                    isLenient = false
+                    if (isUtc) {
+                        timeZone = TimeZone.getTimeZone("UTC")
+                    }
+                }
                 val date = sdf.parse(cleaned)
                 if (date != null) {
                     return date.time
@@ -93,37 +113,55 @@ object HeyTapImporter {
 
     fun htmlToMarkdown(html: String): String {
         var text = html
-            .replace(Regex("<style[^>]*>.*?</style>", RegexOption.DOT_MATCHES_ALL), "")
-            .replace(Regex("<script[^>]*>.*?</script>", RegexOption.DOT_MATCHES_ALL), "")
+            .replace(Regex("(?is)<style[^>]*>.*?</style>"), "")
+            .replace(Regex("(?is)<script[^>]*>.*?</script>"), "")
 
-        text = text.replace(Regex("(?i)<h1[^>]*>(.*?)</h1>"), "# $1\n\n")
-        text = text.replace(Regex("(?i)<h2[^>]*>(.*?)</h2>"), "## $1\n\n")
-        text = text.replace(Regex("(?i)<h3[^>]*>(.*?)</h3>"), "### $1\n\n")
-        text = text.replace(Regex("(?i)<h[4-6][^>]*>(.*?)</h[4-6]>"), "#### $1\n\n")
+        text = text.replace(Regex("(?is)<pre[^>]*>\\s*<code[^>]*>(.*?)</code>\\s*</pre>")) { m ->
+            "\n```\n${m.groupValues[1].trim()}\n```\n"
+        }
+        text = text.replace(Regex("(?is)<pre[^>]*>(.*?)</pre>")) { m ->
+            "\n```\n${m.groupValues[1].trim()}\n```\n"
+        }
 
-        text = text.replace(Regex("(?i)<(b|strong)[^>]*>(.*?)</\\1>"), "**$2**")
-        text = text.replace(Regex("(?i)<(i|em)[^>]*>(.*?)</\\1>"), "*$2*")
-        text = text.replace(Regex("(?i)<(s|del|strike)[^>]*>(.*?)</\\1>"), "~~$2~~")
-        text = text.replace(Regex("(?i)<code[^>]*>(.*?)</code>"), "`$1`")
-        text = text.replace(Regex("(?i)<blockquote[^>]*>(.*?)</blockquote>"), "> $1\n\n")
+        text = text.replace(Regex("(?is)<a[^>]*href=[\"']([^\"']+)[\"'][^>]*>(.*?)</a>"), "[$2]($1)")
+        text = text.replace(Regex("(?is)<h1[^>]*>(.*?)</h1>"), "# $1\n\n")
+        text = text.replace(Regex("(?is)<h2[^>]*>(.*?)</h2>"), "## $1\n\n")
+        text = text.replace(Regex("(?is)<h3[^>]*>(.*?)</h3>"), "### $1\n\n")
+        text = text.replace(Regex("(?is)<h[4-6][^>]*>(.*?)</h[4-6]>"), "#### $1\n\n")
 
-        text = text.replace(Regex("(?i)<li[^>]*>(.*?)</li>"), "- $1\n")
-        text = text.replace(Regex("(?i)<(ul|ol)[^>]*>"), "")
-        text = text.replace(Regex("(?i)</(ul|ol)>"), "\n")
+        text = text.replace(Regex("(?is)<(b|strong)[^>]*>(.*?)</\\1>"), "**$2**")
+        text = text.replace(Regex("(?is)<(i|em)[^>]*>(.*?)</\\1>"), "*$2*")
+        text = text.replace(Regex("(?is)<(s|del|strike)[^>]*>(.*?)</\\1>"), "~~$2~~")
+        text = text.replace(Regex("(?is)<code[^>]*>(.*?)</code>"), "`$1`")
+        text = text.replace(Regex("(?is)<blockquote[^>]*>(.*?)</blockquote>"), "> $1\n\n")
+
+        // Ordered lists preserve numbering
+        text = text.replace(Regex("(?is)<ol[^>]*>(.*?)</ol>")) { olMatch ->
+            var idx = 1
+            val items = Regex("(?is)<li[^>]*>(.*?)</li>").replace(olMatch.groupValues[1]) { li ->
+                "${idx++}. ${li.groupValues[1].trim()}\n"
+            }
+            "\n$items\n"
+        }
+        text = text.replace(Regex("(?is)<li[^>]*>(.*?)</li>"), "- $1\n")
+        text = text.replace(Regex("(?i)<ul[^>]*>"), "")
+        text = text.replace(Regex("(?i)</ul>"), "\n")
 
         text = text.replace(Regex("(?i)<br\\s*/?>"), "\n")
-        text = text.replace(Regex("(?i)<p[^>]*>(.*?)</p>"), "$1\n\n")
-        text = text.replace(Regex("(?i)<div[^>]*>(.*?)</div>"), "$1\n")
+        text = text.replace(Regex("(?is)<p[^>]*>(.*?)</p>"), "$1\n\n")
+        text = text.replace(Regex("(?is)<div[^>]*>(.*?)</div>"), "$1\n")
 
         text = text.replace(Regex("<[^>]+>"), "")
 
+        // Decode &lt;/&gt;/&quot;/&#39;/&nbsp;/numeric entities BEFORE &amp;
         text = text
             .replace("&nbsp;", " ")
-            .replace("&amp;", "&")
             .replace("&lt;", "<")
             .replace("&gt;", ">")
             .replace("&quot;", "\"")
             .replace("&#39;", "'")
+            .replace("&apos;", "'")
+            .replace("&amp;", "&")
 
         text = text.replace(Regex("\n{3,}"), "\n\n")
 

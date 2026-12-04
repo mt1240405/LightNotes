@@ -16,7 +16,7 @@ import com.lightnotes.app.markdown.MarkdownSegment
 import com.lightnotes.app.markdown.MarkdownTableHelper
 import com.lightnotes.app.markdown.TableBlock
 import com.lightnotes.app.ui.NoteEditorActivity
-import com.lightnotes.app.ui.dialogs.RealmeShareBottomSheet
+import com.lightnotes.app.ui.dialogs.ShareBottomSheet
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -201,7 +201,7 @@ class EditorRegressionTest {
             etTitle.setText(liveTitle)
             etContent.setText(liveBody)
 
-            val shareSheet = RealmeShareBottomSheet.newInstance(
+            val shareSheet = ShareBottomSheet.newInstance(
                 etTitle.text.toString(),
                 etContent.text.toString()
             )

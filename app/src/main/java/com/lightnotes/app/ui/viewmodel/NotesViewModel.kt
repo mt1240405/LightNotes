@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -32,8 +33,7 @@ enum class NotesFilterType {
 
 data class NotesFilter(
     val type: NotesFilterType = NotesFilterType.ALL,
-    val folderGlobalId: String? = null,
-    val folderName: String? = null
+    val folderGlobalId: String? = null
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -47,17 +47,14 @@ class NotesViewModel @JvmOverloads constructor(
     val filter: StateFlow<NotesFilter> = _filter.asStateFlow()
 
     private val _searchQuery = MutableStateFlow("")
-    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
     val folders: StateFlow<List<Folder>> = folderRepository.observeAllFolders()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val notesMetadata: Flow<List<NoteMetadata>> = combine(_filter, _searchQuery) { filter, query ->
-        Pair(filter, query)
+        Pair(filter, query.trim())
     }.flatMapLatest { (filter, query) ->
-        if (query.isNotBlank()) {
-            noteRepository.searchMetadata(query)
-        } else {
+        if (query.isBlank()) {
             when (filter.type) {
                 NotesFilterType.ALL -> noteRepository.observeActiveMetadata()
                 NotesFilterType.FAVORITES -> noteRepository.observeFavoriteMetadata()
@@ -71,6 +68,25 @@ class NotesViewModel @JvmOverloads constructor(
                     }
                 }
             }
+        } else {
+            when (filter.type) {
+                NotesFilterType.ALL -> noteRepository.searchMetadata(query)
+                NotesFilterType.FAVORITES -> noteRepository.searchMetadata(query).map { list ->
+                    list.filter { it.isFavorite }
+                }
+                NotesFilterType.FOLDER -> {
+                    val fgId = filter.folderGlobalId
+                    noteRepository.searchMetadata(query).map { list ->
+                        if (fgId != null) list.filter { it.folderGlobalId == fgId } else list
+                    }
+                }
+                NotesFilterType.ARCHIVE -> noteRepository.observeArchivedMetadata().map { list ->
+                    list.filter { it.title.contains(query, ignoreCase = true) || it.preview.contains(query, ignoreCase = true) }
+                }
+                NotesFilterType.TRASH -> noteRepository.observeDeletedMetadata().map { list ->
+                    list.filter { it.title.contains(query, ignoreCase = true) || it.preview.contains(query, ignoreCase = true) }
+                }
+            }
         }
     }
 
@@ -80,6 +96,34 @@ class NotesViewModel @JvmOverloads constructor(
 
     fun setSearchQuery(query: String) {
         _searchQuery.value = query
+    }
+
+    fun createFolder(name: String, onComplete: (Folder) -> Unit = {}) {
+        val cleanName = name.trim()
+        if (cleanName.isEmpty()) return
+        viewModelScope.launch {
+            val created = folderRepository.createFolder(cleanName)
+            onComplete(created)
+        }
+    }
+
+    fun renameFolder(folder: Folder, newName: String, onComplete: () -> Unit = {}) {
+        val cleanName = newName.trim()
+        if (cleanName.isEmpty()) return
+        viewModelScope.launch {
+            folderRepository.updateFolder(folder.copy(name = cleanName))
+            onComplete()
+        }
+    }
+
+    fun deleteFolder(globalId: String, onComplete: () -> Unit = {}) {
+        viewModelScope.launch {
+            folderRepository.deleteFolder(globalId)
+            if (_filter.value.type == NotesFilterType.FOLDER && _filter.value.folderGlobalId == globalId) {
+                _filter.value = NotesFilter(NotesFilterType.ALL)
+            }
+            onComplete()
+        }
     }
 
     suspend fun getNotesByIds(noteIds: MutableLongSet): List<Note> {
@@ -92,43 +136,42 @@ class NotesViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             val notes = noteRepository.getNotesByIds(ids)
             val allPinned = notes.isNotEmpty() && notes.all { it.isPinned }
+            var changed = 0
             for (note in notes) {
                 if (note.isPinned == allPinned) {
                     noteRepository.togglePin(note.globalId)
+                    changed++
                 }
             }
-            onComplete(!allPinned, notes.size)
+            onComplete(!allPinned, changed)
         }
     }
 
-    fun moveToTrash(noteIds: MutableLongSet) {
+    private fun runBatchAction(
+        noteIds: MutableLongSet,
+        onComplete: (Int) -> Unit = {},
+        action: suspend (Note) -> Unit
+    ) {
         val ids = toLongList(noteIds)
         viewModelScope.launch {
             val notes = noteRepository.getNotesByIds(ids)
             for (note in notes) {
-                noteRepository.moveToTrash(note.globalId)
+                action(note)
             }
+            onComplete(notes.size)
         }
     }
 
-    fun restoreFromTrash(noteIds: MutableLongSet) {
-        val ids = toLongList(noteIds)
-        viewModelScope.launch {
-            val notes = noteRepository.getNotesByIds(ids)
-            for (note in notes) {
-                noteRepository.restoreFromTrash(note.globalId)
-            }
-        }
+    fun moveToTrash(noteIds: MutableLongSet, onComplete: (Int) -> Unit = {}) {
+        runBatchAction(noteIds, onComplete) { noteRepository.moveToTrash(it.globalId) }
     }
 
-    fun permanentlyDelete(noteIds: MutableLongSet) {
-        val ids = toLongList(noteIds)
-        viewModelScope.launch {
-            val notes = noteRepository.getNotesByIds(ids)
-            for (note in notes) {
-                noteRepository.permanentlyDelete(note.globalId)
-            }
-        }
+    fun restoreFromTrash(noteIds: MutableLongSet, onComplete: (Int) -> Unit = {}) {
+        runBatchAction(noteIds, onComplete) { noteRepository.restoreFromTrash(it.globalId) }
+    }
+
+    fun permanentlyDelete(noteIds: MutableLongSet, onComplete: (Int) -> Unit = {}) {
+        runBatchAction(noteIds, onComplete) { noteRepository.permanentlyDelete(it.globalId) }
     }
 
     private fun toLongList(set: MutableLongSet): List<Long> {

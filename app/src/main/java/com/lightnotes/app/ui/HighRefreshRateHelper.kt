@@ -3,7 +3,6 @@ package com.lightnotes.app.ui
 import android.app.Activity
 import android.os.Build
 import android.view.Display
-import android.view.View
 
 object HighRefreshRateHelper {
 
@@ -33,21 +32,8 @@ object HighRefreshRateHelper {
                     params.preferredDisplayModeId = bestMode.modeId
                     activity.window.attributes = params
                 }
-            } catch (t: Throwable) {
-                t.printStackTrace()
-            }
-        }
-    }
-
-    fun optimizeScrollingContainer(view: View) {
-        if (Build.VERSION.SDK_INT >= 35) {
-            try {
-                val field = View::class.java.getField("REQUESTED_FRAME_RATE_CATEGORY_HIGH")
-                val highCategory = field.getInt(null)
-                val method = View::class.java.getMethod("setRequestedFrameRate", Int::class.javaPrimitiveType)
-                method.invoke(view, highCategory)
             } catch (_: Throwable) {
-                // Fallback gracefully on custom vendor ROMs
+                // Ignore unsupported vendor display modes
             }
         }
     }

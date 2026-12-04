@@ -6,15 +6,15 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
+import android.util.TypedValue
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TableLayout
 import android.widget.TextView
 import com.lightnotes.app.markdown.MarkdownEngine
-import com.lightnotes.app.markdown.MarkdownSegment
 import com.lightnotes.app.markdown.MarkdownTableHelper
+import com.lightnotes.app.ui.UiFormatUtils
 import java.io.File
 import java.io.FileOutputStream
 
@@ -24,6 +24,7 @@ object PdfExportHelper {
     const val A4_PAGE_WIDTH_PT = 595
     const val A4_PAGE_HEIGHT_PT = 842
     const val A4_MARGIN_PT = 40
+    private const val PRINT_DENSITY = 2.0f
 
     fun buildRenderedLayout(
         context: Context,
@@ -34,13 +35,12 @@ object PdfExportHelper {
         folderName: String? = null,
         isNight: Boolean = false
     ): LinearLayout {
-        val density = context.resources.displayMetrics.density
-        val padding = (32 * density).toInt()
+        val padding = (32 * PRINT_DENSITY).toInt()
 
         val bgColor = if (isNight) Color.BLACK else Color.WHITE
-        val textColor = if (isNight) Color.parseColor("#F5F5F7") else Color.parseColor("#111111")
-        val metaColor = if (isNight) Color.parseColor("#8E8E93") else Color.parseColor("#555555")
-        val dividerColor = if (isNight) Color.parseColor("#242426") else Color.parseColor("#D1D1D6")
+        val textColor = Color.parseColor(if (isNight) "#F5F5F7" else "#111111")
+        val metaColor = Color.parseColor(if (isNight) "#8E8E93" else "#555555")
+        val dividerColor = Color.parseColor(if (isNight) "#242426" else "#D1D1D6")
 
         val layout = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -52,16 +52,15 @@ object PdfExportHelper {
             )
         }
 
-        // Title
         if (title.isNotBlank()) {
             val titleTv = TextView(context).apply {
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply {
-                    bottomMargin = (10 * density).toInt()
+                    bottomMargin = (10 * PRINT_DENSITY).toInt()
                 }
-                textSize = 24f
+                setTextSize(TypedValue.COMPLEX_UNIT_DIP, 24f)
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(textColor)
                 text = title
@@ -71,100 +70,46 @@ object PdfExportHelper {
             val divider = View(context).apply {
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
-                    maxOf(1, (1 * density).toInt())
+                    maxOf(1, PRINT_DENSITY.toInt())
                 ).apply {
-                    bottomMargin = (12 * density).toInt()
+                    bottomMargin = (12 * PRINT_DENSITY).toInt()
                 }
                 setBackgroundColor(dividerColor)
             }
             layout.addView(divider)
         }
 
-        // Metadata
-        val metaText = if (!folderName.isNullOrBlank()) {
-            "$dateStr | $wordCount words | $folderName"
-        } else {
-            "$dateStr | $wordCount words"
-        }
+        val metaText = UiFormatUtils.formatMetadataBanner(dateStr, wordCount, folderName)
         val metaTv = TextView(context).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply {
-                bottomMargin = (18 * density).toInt()
+                bottomMargin = (18 * PRINT_DENSITY).toInt()
             }
-            textSize = 12f
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12f)
             setTextColor(metaColor)
             text = metaText
         }
         layout.addView(metaTv)
 
-        // Markdown body
         val markdownEngine = MarkdownEngine.getInstance(context)
-        val markwon = if (isNight) markdownEngine.markwon else markdownEngine.printMarkwon
+        val markwon = if (isNight) markdownEngine.printDarkMarkwon else markdownEngine.printMarkwon
         val segments = MarkdownTableHelper.parseSegments(content)
 
-        segments.forEach { segment ->
-            when (segment) {
-                is MarkdownSegment.Prose -> {
-                    if (segment.text.isNotBlank() || segments.size == 1) {
-                        val tv = TextView(context).apply {
-                            layoutParams = LinearLayout.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                ViewGroup.LayoutParams.WRAP_CONTENT
-                            ).apply {
-                                bottomMargin = (12 * density).toInt()
-                            }
-                            textSize = 15f
-                            setLineSpacing(0f, 1.35f)
-                            setTextColor(textColor)
-                        }
-                        markwon.setMarkdown(tv, segment.text)
-                        layout.addView(tv)
-                    }
-                }
-                is MarkdownSegment.Table -> {
-                    val tableLayout = MarkdownTableHelper.createTableLayout(
-                        context,
-                        segment.table,
-                        markwon,
-                        isNight = isNight,
-                        isPrint = true
-                    ).apply {
-                        val lp = LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT
-                        ).apply {
-                            topMargin = (8 * density).toInt()
-                            bottomMargin = (16 * density).toInt()
-                        }
-                        layoutParams = lp
-                    }
-                    layout.addView(tableLayout)
-                }
-                is MarkdownSegment.Image -> {
-                    val bitmap = MarkdownTableHelper.decodeSampledBitmap(context, segment.uriString, LAYOUT_WIDTH_PX)
-                    if (bitmap != null) {
-                        val iv = ImageView(context).apply {
-                            layoutParams = LinearLayout.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                ViewGroup.LayoutParams.WRAP_CONTENT
-                            ).apply {
-                                topMargin = (10 * density).toInt()
-                                bottomMargin = (14 * density).toInt()
-                            }
-                            adjustViewBounds = true
-                            scaleType = ImageView.ScaleType.FIT_CENTER
-                            contentDescription = segment.altText
-                            setImageBitmap(bitmap)
-                        }
-                        layout.addView(iv)
-                    }
-                }
-            }
-        }
+        MarkdownTableHelper.renderSegmentsIntoContainer(
+            context = context,
+            container = layout,
+            segments = segments,
+            preParsedProse = null,
+            preDecodedImages = null,
+            markwon = markwon,
+            isNight = isNight,
+            isPrint = true,
+            textColor = textColor,
+            imageDecodeWidth = LAYOUT_WIDTH_PX
+        )
 
-        // Measure & Layout
         val widthSpec = View.MeasureSpec.makeMeasureSpec(LAYOUT_WIDTH_PX, View.MeasureSpec.EXACTLY)
         val heightSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
         layout.measure(widthSpec, heightSpec)
@@ -220,60 +165,59 @@ object PdfExportHelper {
             isNight = isOledDark
         )
 
-        val printableWidth = A4_PAGE_WIDTH_PT - (A4_MARGIN_PT * 2) // 515
-        val printableHeight = A4_PAGE_HEIGHT_PT - (A4_MARGIN_PT * 2) // 762
+        val printableWidth = A4_PAGE_WIDTH_PT - (A4_MARGIN_PT * 2)
+        val printableHeight = A4_PAGE_HEIGHT_PT - (A4_MARGIN_PT * 2)
         val scale = printableWidth.toFloat() / LAYOUT_WIDTH_PX.toFloat()
-        val maxSliceHeight = (printableHeight / scale).toInt()
+        val maxSliceHeight = (printableHeight / scale).toInt().coerceAtLeast(1)
 
         val pdfDocument = PdfDocument()
-        val splitPoints = collectSplitPoints(layout)
-        val totalHeight = maxOf(layout.measuredHeight, 1)
+        try {
+            val splitPoints = collectSplitPoints(layout)
+            val totalHeight = maxOf(layout.measuredHeight, 1)
 
-        var currentY = 0
-        var pageNumber = 1
+            var currentY = 0
+            var pageNumber = 1
+            val pageBgColor = if (isOledDark) Color.BLACK else Color.WHITE
 
-        val pageBgColor = if (isOledDark) Color.BLACK else Color.WHITE
-
-        while (currentY < totalHeight) {
-            val remainingHeight = totalHeight - currentY
-            val sliceHeight = if (remainingHeight <= maxSliceHeight) {
-                remainingHeight
-            } else {
-                val maxTargetY = currentY + maxSliceHeight
-                val candidate = splitPoints.filter { it in (currentY + 1)..maxTargetY }.maxOrNull()
-                if (candidate != null && candidate > currentY) {
-                    candidate - currentY
+            while (currentY < totalHeight) {
+                val remainingHeight = totalHeight - currentY
+                val sliceHeight = if (remainingHeight <= maxSliceHeight) {
+                    remainingHeight
                 } else {
-                    maxSliceHeight
+                    val maxTargetY = currentY + maxSliceHeight
+                    val candidate = splitPoints.lastOrNull { it in (currentY + 1)..maxTargetY }
+                    if (candidate != null && candidate > currentY) {
+                        candidate - currentY
+                    } else {
+                        maxSliceHeight
+                    }
                 }
+
+                val pageInfo = PdfDocument.PageInfo.Builder(A4_PAGE_WIDTH_PT, A4_PAGE_HEIGHT_PT, pageNumber).create()
+                val page = pdfDocument.startPage(pageInfo)
+                val canvas = page.canvas
+
+                canvas.drawColor(pageBgColor)
+                canvas.save()
+                canvas.translate(A4_MARGIN_PT.toFloat(), A4_MARGIN_PT.toFloat())
+                canvas.scale(scale, scale)
+                canvas.clipRect(0f, 0f, LAYOUT_WIDTH_PX.toFloat(), sliceHeight.toFloat())
+                canvas.translate(0f, -currentY.toFloat())
+                layout.draw(canvas)
+                canvas.restore()
+
+                pdfDocument.finishPage(page)
+                pageNumber++
+                currentY += sliceHeight
             }
 
-            val pageInfo = PdfDocument.PageInfo.Builder(A4_PAGE_WIDTH_PT, A4_PAGE_HEIGHT_PT, pageNumber).create()
-            val page = pdfDocument.startPage(pageInfo)
-            val canvas = page.canvas
-
-            // Page background (Pure OLED #000000 or clean #FFFFFF)
-            canvas.drawColor(pageBgColor)
-
-            canvas.save()
-            canvas.translate(A4_MARGIN_PT.toFloat(), A4_MARGIN_PT.toFloat())
-            canvas.scale(scale, scale)
-
-            canvas.clipRect(0f, 0f, LAYOUT_WIDTH_PX.toFloat(), sliceHeight.toFloat())
-            canvas.translate(0f, -currentY.toFloat())
-            layout.draw(canvas)
-            canvas.restore()
-
-            pdfDocument.finishPage(page)
-            pageNumber++
-            currentY += sliceHeight
+            outputFile.parentFile?.mkdirs()
+            FileOutputStream(outputFile).use { out ->
+                pdfDocument.writeTo(out)
+            }
+        } finally {
+            pdfDocument.close()
         }
-
-        outputFile.parentFile?.mkdirs()
-        FileOutputStream(outputFile).use { out ->
-            pdfDocument.writeTo(out)
-        }
-        pdfDocument.close()
 
         return outputFile
     }
@@ -300,16 +244,19 @@ object PdfExportHelper {
 
         val height = maxOf(400, layout.measuredHeight)
         val bitmap = Bitmap.createBitmap(LAYOUT_WIDTH_PX, height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        val bgColor = if (isNight) Color.BLACK else Color.WHITE
-        canvas.drawColor(bgColor)
-        layout.draw(canvas)
+        try {
+            val canvas = Canvas(bitmap)
+            val bgColor = if (isNight) Color.BLACK else Color.WHITE
+            canvas.drawColor(bgColor)
+            layout.draw(canvas)
 
-        outputFile.parentFile?.mkdirs()
-        FileOutputStream(outputFile).use { out ->
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            outputFile.parentFile?.mkdirs()
+            FileOutputStream(outputFile).use { out ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+        } finally {
+            bitmap.recycle()
         }
-        bitmap.recycle()
 
         return outputFile
     }

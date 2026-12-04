@@ -5,6 +5,7 @@ import androidx.room.withTransaction
 import com.lightnotes.app.core.model.Folder
 import com.lightnotes.app.core.model.OutboxStatus
 import com.lightnotes.app.core.model.SyncEntityType
+import com.lightnotes.app.core.model.SyncJson
 import com.lightnotes.app.core.model.SyncOperation
 import com.lightnotes.app.core.model.SyncOutboxEvent
 import com.lightnotes.app.core.model.SyncState
@@ -18,7 +19,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 import java.util.UUID
 
 class LocalFolderRepository(
@@ -27,12 +27,8 @@ class LocalFolderRepository(
 ) : FolderRepository {
 
     private val folderDao = db.folderDao()
+    private val noteDao = db.noteDao()
     private val syncOutboxDao = db.syncOutboxDao()
-
-    private val json = Json {
-        ignoreUnknownKeys = true
-        encodeDefaults = true
-    }
 
     override fun observeAllFolders(): Flow<List<Folder>> {
         return folderDao.getAllFolders().map { entities ->
@@ -49,14 +45,21 @@ class LocalFolderRepository(
     }
 
     override suspend fun createFolder(name: String, color: String): Folder = withContext(Dispatchers.IO) {
+        val trimmedName = name.trim()
+        require(trimmedName.isNotEmpty()) { "Folder name cannot be blank" }
         db.withTransaction {
+            val existingByName = folderDao.getFolderByName(trimmedName)
+            if (existingByName != null) {
+                return@withTransaction existingByName.toDomain()
+            }
+
             val now = System.currentTimeMillis()
             val globalId = UUID.randomUUID().toString()
             val deviceId = deviceIdentityProvider.getOrGenerateDeviceId()
 
             val folder = Folder(
                 globalId = globalId,
-                name = name.trim(),
+                name = trimmedName,
                 color = color,
                 createdAtUtc = now,
                 updatedAtUtc = now,
@@ -76,7 +79,7 @@ class LocalFolderRepository(
                 deviceId = deviceId,
                 localRevision = 1L,
                 createdAtUtc = now,
-                payloadJson = json.encodeToString(createdFolder),
+                payloadJson = SyncJson.codec.encodeToString(createdFolder),
                 syncStatus = OutboxStatus.PENDING
             )
             syncOutboxDao.insert(SyncOutboxEntity.fromDomain(event))
@@ -86,41 +89,80 @@ class LocalFolderRepository(
     }
 
     override suspend fun updateFolder(folder: Folder): Folder = withContext(Dispatchers.IO) {
+        val trimmedName = folder.name.trim()
+        require(trimmedName.isNotEmpty()) { "Folder name cannot be blank" }
         db.withTransaction {
+            val existing = if (folder.localId > 0L) {
+                folderDao.getFolderById(folder.localId)
+            } else {
+                folderDao.getFolderByGlobalId(folder.globalId)
+            } ?: return@withTransaction createFolder(trimmedName, folder.color)
+
             val now = System.currentTimeMillis()
             val deviceId = deviceIdentityProvider.getOrGenerateDeviceId()
-            val newRevision = folder.revision + 1L
+            val newRevision = existing.revision + 1L
 
             val updatedFolder = folder.copy(
+                localId = existing.id,
+                globalId = existing.globalId,
+                name = trimmedName,
+                createdAtUtc = existing.createdAt,
                 updatedAtUtc = now,
                 revision = newRevision,
                 syncState = SyncState.PENDING_SYNC
             )
 
-            folderDao.update(FolderEntity.fromDomain(updatedFolder))
-
-            val event = SyncOutboxEvent(
-                eventId = UUID.randomUUID().toString(),
-                entityId = folder.globalId,
-                entityType = SyncEntityType.FOLDER,
-                operationType = SyncOperation.UPDATE,
-                deviceId = deviceId,
-                localRevision = newRevision,
-                createdAtUtc = now,
-                payloadJson = json.encodeToString(updatedFolder),
-                syncStatus = OutboxStatus.PENDING
-            )
-            syncOutboxDao.insert(SyncOutboxEntity.fromDomain(event))
+            val rows = folderDao.update(FolderEntity.fromDomain(updatedFolder))
+            if (rows > 0) {
+                val event = SyncOutboxEvent(
+                    eventId = UUID.randomUUID().toString(),
+                    entityId = updatedFolder.globalId,
+                    entityType = SyncEntityType.FOLDER,
+                    operationType = SyncOperation.UPDATE,
+                    deviceId = deviceId,
+                    localRevision = newRevision,
+                    createdAtUtc = now,
+                    payloadJson = SyncJson.codec.encodeToString(updatedFolder),
+                    syncStatus = OutboxStatus.PENDING
+                )
+                syncOutboxDao.insert(SyncOutboxEntity.fromDomain(event))
+            }
 
             updatedFolder
         }
     }
 
-    override suspend fun deleteFolder(globalId: String) = withContext(Dispatchers.IO) {
-        db.withTransaction {
-            val folder = folderDao.getFolderByGlobalId(globalId)
-            if (folder != null) {
-                folderDao.delete(folder)
+    override suspend fun deleteFolder(globalId: String) {
+        withContext(Dispatchers.IO) {
+            db.withTransaction {
+                val existing = folderDao.getFolderByGlobalId(globalId) ?: return@withTransaction
+                val now = System.currentTimeMillis()
+                val deviceId = deviceIdentityProvider.getOrGenerateDeviceId()
+
+                // Unlink notes attached to this folder before marking the folder deleted
+                noteDao.unlinkFolderNotesSync(existing.id, existing.globalId, now)
+
+                val newRevision = existing.revision + 1L
+                val deletedDomain = existing.toDomain().copy(
+                    updatedAtUtc = now,
+                    deletedAtUtc = now,
+                    revision = newRevision,
+                    syncState = SyncState.PENDING_SYNC
+                )
+                folderDao.update(FolderEntity.fromDomain(deletedDomain))
+
+                val event = SyncOutboxEvent(
+                    eventId = UUID.randomUUID().toString(),
+                    entityId = existing.globalId,
+                    entityType = SyncEntityType.FOLDER,
+                    operationType = SyncOperation.DELETE,
+                    deviceId = deviceId,
+                    localRevision = newRevision,
+                    createdAtUtc = now,
+                    payloadJson = SyncJson.codec.encodeToString(deletedDomain),
+                    syncStatus = OutboxStatus.PENDING
+                )
+                syncOutboxDao.insert(SyncOutboxEntity.fromDomain(event))
             }
         }
     }
@@ -131,11 +173,12 @@ class LocalFolderRepository(
 
         fun getInstance(context: Context): LocalFolderRepository {
             return INSTANCE ?: synchronized(this) {
-                val db = AppDatabase.getDatabase(context)
-                val deviceIdentityProvider = DeviceIdentityProvider.getInstance(context)
-                val instance = LocalFolderRepository(db, deviceIdentityProvider)
-                INSTANCE = instance
-                instance
+                INSTANCE ?: LocalFolderRepository(
+                    AppDatabase.getDatabase(context),
+                    DeviceIdentityProvider.getInstance(context)
+                ).also {
+                    INSTANCE = it
+                }
             }
         }
     }

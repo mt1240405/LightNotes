@@ -1,12 +1,13 @@
 package com.lightnotes.app.markdown
 
 import android.content.Context
-import android.content.res.Configuration
 import android.graphics.Color
 import android.text.Spanned
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import com.lightnotes.app.R
+import com.lightnotes.app.core.markdown.MarkdownTextUtils
+import com.lightnotes.app.ui.UiFormatUtils
 import io.noties.markwon.AbstractMarkwonPlugin
 import io.noties.markwon.Markwon
 import io.noties.markwon.core.MarkwonTheme
@@ -22,75 +23,63 @@ import kotlinx.coroutines.withContext
 
 class MarkdownEngine private constructor(private val context: Context) {
 
-    val markwon: Markwon by lazy {
-        val isNight = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    private fun buildMarkwon(isNight: Boolean, includeImages: Boolean): Markwon {
         val density = context.resources.displayMetrics.density
+        val borderColor = Color.parseColor(if (isNight) "#2C2C2E" else "#D1D1D6")
+        val headerBg = Color.parseColor(if (isNight) "#1C1C1E" else "#F2F2F7")
+        val oddBg = Color.parseColor(if (isNight) "#0D0D0F" else "#FAFAFC")
+        val evenBg = Color.parseColor(if (isNight) "#000000" else "#FFFFFF")
+        val inlineCodeBg = Color.parseColor(if (isNight) "#1C1C1E" else "#F0F1F5")
+        val blockCodeBg = Color.parseColor(if (isNight) "#121214" else "#F6F7F9")
+        val amber = ContextCompat.getColor(context, R.color.brand_amber)
+        val checkboxOutline = if (isNight) Color.parseColor("#8E8E93") else Color.parseColor("#9EA3AE")
+        val checkboxFillBg = if (isNight) Color.parseColor("#121214") else Color.parseColor("#FFFFFF")
 
-        Markwon.builder(context)
-            .usePlugin(TablePlugin.create { builder ->
-                builder
+        val builder = Markwon.builder(context)
+            .usePlugin(TablePlugin.create { tableBuilder ->
+                tableBuilder
                     .tableCellPadding((12 * density).toInt())
                     .tableBorderWidth((1 * density).toInt())
-                    .tableBorderColor(if (isNight) Color.parseColor("#2C2C2E") else Color.parseColor("#D1D1D6"))
-                    .tableHeaderRowBackgroundColor(if (isNight) Color.parseColor("#1C1C1E") else Color.parseColor("#F2F2F7"))
-                    .tableOddRowBackgroundColor(if (isNight) Color.parseColor("#0D0D0F") else Color.parseColor("#FAFAFC"))
-                    .tableEvenRowBackgroundColor(if (isNight) Color.parseColor("#000000") else Color.parseColor("#FFFFFF"))
+                    .tableBorderColor(borderColor)
+                    .tableHeaderRowBackgroundColor(headerBg)
+                    .tableOddRowBackgroundColor(oddBg)
+                    .tableEvenRowBackgroundColor(evenBg)
             })
             .usePlugin(object : AbstractMarkwonPlugin() {
-                override fun configureTheme(builder: MarkwonTheme.Builder) {
-                    builder
-                        .codeBackgroundColor(if (isNight) Color.parseColor("#1C1C1E") else Color.parseColor("#F0F1F5"))
-                        .codeBlockBackgroundColor(if (isNight) Color.parseColor("#121214") else Color.parseColor("#F6F7F9"))
+                override fun configureTheme(themeBuilder: MarkwonTheme.Builder) {
+                    themeBuilder
+                        .codeBackgroundColor(inlineCodeBg)
+                        .codeBlockBackgroundColor(blockCodeBg)
                 }
             })
             .usePlugin(StrikethroughPlugin.create())
-            .usePlugin(
-                TaskListPlugin.create(
-                    ContextCompat.getColor(context, R.color.brand_amber),
-                    ContextCompat.getColor(context, R.color.text_hint),
-                    ContextCompat.getColor(context, R.color.card_bg)
-                )
-            )
-            .usePlugin(ImagesPlugin.create { plugin ->
-                val screenWidth = context.resources.displayMetrics.widthPixels
+            .usePlugin(TaskListPlugin.create(amber, checkboxOutline, checkboxFillBg))
+            .usePlugin(LinkifyPlugin.create())
+
+        if (includeImages) {
+            val screenWidth = context.resources.displayMetrics.widthPixels.coerceAtLeast(512)
+            builder.usePlugin(ImagesPlugin.create { plugin ->
                 plugin
                     .addSchemeHandler(FileSchemeHandler.create())
-                    .defaultMediaDecoder(DefaultDownScalingMediaDecoder.create(context.resources, screenWidth, screenWidth))
+                    .defaultMediaDecoder(
+                        DefaultDownScalingMediaDecoder.create(context.resources, screenWidth, screenWidth)
+                    )
             })
-            .usePlugin(LinkifyPlugin.create())
-            .build()
+        }
+
+        return builder.build()
     }
 
-    val printMarkwon: Markwon by lazy {
-        val density = context.resources.displayMetrics.density
-        Markwon.builder(context)
-            .usePlugin(TablePlugin.create { builder ->
-                builder
-                    .tableCellPadding((12 * density).toInt())
-                    .tableBorderWidth((1 * density).toInt())
-                    .tableBorderColor(Color.parseColor("#D1D1D6"))
-                    .tableHeaderRowBackgroundColor(Color.parseColor("#F2F2F7"))
-                    .tableOddRowBackgroundColor(Color.parseColor("#FAFAFC"))
-                    .tableEvenRowBackgroundColor(Color.parseColor("#FFFFFF"))
-            })
-            .usePlugin(object : AbstractMarkwonPlugin() {
-                override fun configureTheme(builder: MarkwonTheme.Builder) {
-                    builder
-                        .codeBackgroundColor(Color.parseColor("#F0F1F5"))
-                        .codeBlockBackgroundColor(Color.parseColor("#F6F7F9"))
-                }
-            })
-            .usePlugin(StrikethroughPlugin.create())
-            .usePlugin(
-                TaskListPlugin.create(
-                    ContextCompat.getColor(context, R.color.brand_amber),
-                    Color.parseColor("#8E8E93"),
-                    Color.parseColor("#FFFFFF")
-                )
-            )
-            .usePlugin(LinkifyPlugin.create())
-            .build()
-    }
+    private val dayMarkwon: Markwon by lazy { buildMarkwon(isNight = false, includeImages = true) }
+    private val nightMarkwon: Markwon by lazy { buildMarkwon(isNight = true, includeImages = true) }
+
+    val markwon: Markwon
+        get() = markwonFor(UiFormatUtils.isNightMode(context))
+
+    fun markwonFor(isNight: Boolean): Markwon = if (isNight) nightMarkwon else dayMarkwon
+
+    val printMarkwon: Markwon by lazy { buildMarkwon(isNight = false, includeImages = false) }
+    val printDarkMarkwon: Markwon by lazy { buildMarkwon(isNight = true, includeImages = false) }
 
     fun render(textView: TextView, markdown: String) {
         if (markdown.isBlank()) {
@@ -104,16 +93,17 @@ class MarkdownEngine private constructor(private val context: Context) {
         }
     }
 
-    suspend fun parseMarkdownAsync(markdown: String): Spanned = withContext(Dispatchers.Default) {
-        if (markdown.isBlank()) {
-            return@withContext android.text.SpannableString("")
+    suspend fun parseMarkdownAsync(markdown: String, isNight: Boolean = UiFormatUtils.isNightMode(context)): Spanned =
+        withContext(Dispatchers.Default) {
+            if (markdown.isBlank()) {
+                return@withContext android.text.SpannableString("")
+            }
+            try {
+                markwonFor(isNight).toMarkdown(markdown)
+            } catch (_: Throwable) {
+                android.text.SpannableString(markdown)
+            }
         }
-        try {
-            markwon.toMarkdown(markdown)
-        } catch (_: Throwable) {
-            android.text.SpannableString(markdown)
-        }
-    }
 
     companion object {
         @Volatile
@@ -121,28 +111,14 @@ class MarkdownEngine private constructor(private val context: Context) {
 
         fun getInstance(context: Context): MarkdownEngine {
             return INSTANCE ?: synchronized(this) {
-                val instance = MarkdownEngine(context.applicationContext)
-                INSTANCE = instance
-                instance
+                INSTANCE ?: MarkdownEngine(context.applicationContext).also {
+                    INSTANCE = it
+                }
             }
         }
 
         fun toggleTaskItem(markdown: String, targetIndex: Int): String {
-            val regex = Regex("(?m)^(\\s*[-*+]\\s+\\[)([ xX])(\\])")
-            var currentIndex = 0
-            return regex.replace(markdown) { matchResult ->
-                if (currentIndex == targetIndex) {
-                    currentIndex++
-                    val prefix = matchResult.groupValues[1]
-                    val currentState = matchResult.groupValues[2]
-                    val suffix = matchResult.groupValues[3]
-                    val newState = if (currentState == " ") "x" else " "
-                    "$prefix$newState$suffix"
-                } else {
-                    currentIndex++
-                    matchResult.value
-                }
-            }
+            return MarkdownTextUtils.toggleTaskItem(markdown, targetIndex)
         }
     }
 }

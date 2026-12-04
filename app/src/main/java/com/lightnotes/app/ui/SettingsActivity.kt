@@ -1,5 +1,6 @@
 package com.lightnotes.app.ui
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -11,7 +12,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
@@ -22,8 +22,10 @@ import com.lightnotes.app.data.PreferencesRepository
 import com.lightnotes.app.databinding.ActivitySettingsBinding
 import com.lightnotes.app.security.BiometricHelper
 import com.lightnotes.app.ui.viewmodel.SettingsViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -36,7 +38,6 @@ class SettingsActivity : AppCompatActivity() {
 
     private var pendingPassphrase: String = ""
 
-    // SAF Launchers
     private val exportJsonLauncher = registerForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri: Uri? ->
@@ -74,12 +75,19 @@ class SettingsActivity : AppCompatActivity() {
         binding = ActivitySettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
+        pendingPassphrase = savedInstanceState?.getString(STATE_PENDING_PASSPHRASE).orEmpty()
+
         setupWindowInsets()
         setupToolbar()
         setupThemeSettings()
         setupBiometricSettings()
         setupBackupActions()
         setupAiSettings()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_PENDING_PASSPHRASE, pendingPassphrase)
     }
 
     private fun setupWindowInsets() {
@@ -93,6 +101,14 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
+    private fun openExternalUrl(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, "No browser app found to open link", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun setupToolbar() {
         binding.settingsToolbar.setNavigationOnClickListener {
             finish()
@@ -100,22 +116,23 @@ class SettingsActivity : AppCompatActivity() {
         binding.tvAppVersion.text = "LightNotes Lite v${BuildConfig.VERSION_NAME}"
 
         binding.btnUserGuide.setOnClickListener {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/mt1240405/LightNotes/blob/main/docs/USER_GUIDE.md"))
-            startActivity(intent)
+            openExternalUrl("https://github.com/mt1240405/LightNotes/blob/main/docs/USER_GUIDE.md")
         }
         binding.btnGithubRepo.setOnClickListener {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/mt1240405/LightNotes"))
-            startActivity(intent)
+            openExternalUrl("https://github.com/mt1240405/LightNotes")
         }
     }
 
     private fun setupThemeSettings() {
         lifecycleScope.launch {
-            val mode = prefsRepo.themeModeFlow.first()
-            binding.tvThemeSummary.text = when (mode) {
-                1 -> "Light"
-                2 -> "OLED Dark"
-                else -> "System Default"
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                prefsRepo.themeModeFlow.collect { mode ->
+                    binding.tvThemeSummary.text = when (mode) {
+                        1 -> "Light"
+                        2 -> "OLED Dark"
+                        else -> "System Default"
+                    }
+                }
             }
         }
 
@@ -129,11 +146,7 @@ class SettingsActivity : AppCompatActivity() {
                         lifecycleScope.launch {
                             prefsRepo.setThemeMode(which)
                             binding.tvThemeSummary.text = options[which]
-                            when (which) {
-                                1 -> AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
-                                2 -> AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
-                                else -> AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
-                            }
+                            UiFormatUtils.applyThemeMode(which)
                         }
                         dialog.dismiss()
                     }
@@ -144,9 +157,6 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun setupBiometricSettings() {
-        val initialEnabled = kotlinx.coroutines.runBlocking { prefsRepo.biometricLockEnabledFlow.first() }
-        binding.switchBiometricLock.isChecked = initialEnabled
-
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.biometricLockEnabled.collect { isEnabled ->
@@ -176,7 +186,7 @@ class SettingsActivity : AppCompatActivity() {
                     Toast.makeText(this, "Biometric authentication not available on this device", Toast.LENGTH_SHORT).show()
                 }
             } else {
-                // Critical security gate: authenticate BEFORE disabling!
+                // Critical security gate: authenticate BEFORE disabling
                 if (BiometricHelper.canAuthenticate(this)) {
                     BiometricHelper.authenticate(
                         activity = this,
@@ -192,8 +202,7 @@ class SettingsActivity : AppCompatActivity() {
                         }
                     )
                 } else {
-                    viewModel.setBiometricLockEnabled(false)
-                    binding.switchBiometricLock.isChecked = false
+                    Toast.makeText(this, "Cannot verify device credentials to disable lock", Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -202,35 +211,44 @@ class SettingsActivity : AppCompatActivity() {
     private fun setupBackupActions() {
         val dateFormat = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US)
 
-        // 1. Export JSON
         binding.btnExportJson.setOnClickListener {
-            val fileName = "LightNotes_Backup_${dateFormat.format(Date())}.json"
-            exportJsonLauncher.launch(fileName)
+            exportJsonLauncher.launch("LightNotes_Backup_${dateFormat.format(Date())}.json")
         }
 
-        // 2. Restore JSON
         binding.btnImportJson.setOnClickListener {
             importJsonLauncher.launch(arrayOf("application/json", "text/plain"))
         }
 
-        // 3. Export Encrypted
         binding.btnExportEncrypted.setOnClickListener {
-            promptPassphrase(isExport = true) { passphrase ->
-                pendingPassphrase = passphrase
-                val fileName = "LightNotes_Backup_${dateFormat.format(Date())}.enotes"
-                exportEncryptedLauncher.launch(fileName)
+            promptTextInputDialog(
+                title = "Set Backup Passphrase",
+                hint = "Enter passphrase",
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            ) { passphrase ->
+                if (passphrase.isBlank()) {
+                    Toast.makeText(this, "Passphrase cannot be empty", Toast.LENGTH_SHORT).show()
+                } else {
+                    pendingPassphrase = passphrase
+                    exportEncryptedLauncher.launch("LightNotes_Backup_${dateFormat.format(Date())}.enotes")
+                }
             }
         }
 
-        // 4. Restore Encrypted
         binding.btnImportEncrypted.setOnClickListener {
-            promptPassphrase(isExport = false) { passphrase ->
-                pendingPassphrase = passphrase
-                importEncryptedLauncher.launch(arrayOf("*/*"))
+            promptTextInputDialog(
+                title = "Enter Backup Passphrase",
+                hint = "Enter passphrase",
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            ) { passphrase ->
+                if (passphrase.isBlank()) {
+                    Toast.makeText(this, "Passphrase cannot be empty", Toast.LENGTH_SHORT).show()
+                } else {
+                    pendingPassphrase = passphrase
+                    importEncryptedLauncher.launch(arrayOf("*/*"))
+                }
             }
         }
 
-        // 5. Import HeyTap
         binding.btnImportHeyTap.setOnClickListener {
             importHeyTapLauncher.launch(arrayOf("application/json", "text/plain"))
         }
@@ -240,8 +258,10 @@ class SettingsActivity : AppCompatActivity() {
         lifecycleScope.launch {
             try {
                 val jsonString = viewModel.exportBackupJson()
-                contentResolver.openOutputStream(uri)?.use { os ->
-                    os.write(jsonString.toByteArray(Charsets.UTF_8))
+                withContext(Dispatchers.IO) {
+                    val os = contentResolver.openOutputStream(uri)
+                        ?: throw IllegalStateException("Could not open destination file")
+                    os.use { it.write(jsonString.toByteArray(Charsets.UTF_8)) }
                 }
                 Toast.makeText(this@SettingsActivity, "Backup exported successfully", Toast.LENGTH_SHORT).show()
             } catch (e: Exception) {
@@ -253,10 +273,11 @@ class SettingsActivity : AppCompatActivity() {
     private fun importJsonFromUri(uri: Uri) {
         lifecycleScope.launch {
             try {
-                val jsonString = contentResolver.openInputStream(uri)?.use { inputStream ->
-                    inputStream.bufferedReader(Charsets.UTF_8).readText()
-                } ?: throw IllegalArgumentException("Could not read file")
-
+                val jsonString = withContext(Dispatchers.IO) {
+                    val stream = contentResolver.openInputStream(uri)
+                        ?: throw IllegalArgumentException("Could not read file")
+                    stream.use { it.bufferedReader(Charsets.UTF_8).readText() }
+                }
                 val count = viewModel.importBackupJson(jsonString)
                 Toast.makeText(this@SettingsActivity, "Imported/merged $count notes", Toast.LENGTH_SHORT).show()
             } catch (e: Exception) {
@@ -268,8 +289,11 @@ class SettingsActivity : AppCompatActivity() {
     private fun exportEncryptedToUri(uri: Uri, passphrase: String) {
         lifecycleScope.launch {
             try {
-                contentResolver.openOutputStream(uri)?.use { os ->
-                    viewModel.exportEncryptedBackup(passphrase, os)
+                if (passphrase.isBlank()) throw IllegalStateException("Missing passphrase; please retry")
+                withContext(Dispatchers.IO) {
+                    val os = contentResolver.openOutputStream(uri)
+                        ?: throw IllegalStateException("Could not open destination file")
+                    os.use { viewModel.exportEncryptedBackup(passphrase, it) }
                 }
                 Toast.makeText(this@SettingsActivity, "Encrypted backup exported", Toast.LENGTH_SHORT).show()
             } catch (e: Exception) {
@@ -283,9 +307,12 @@ class SettingsActivity : AppCompatActivity() {
     private fun importEncryptedFromUri(uri: Uri, passphrase: String) {
         lifecycleScope.launch {
             try {
-                val count = contentResolver.openInputStream(uri)?.use { inputStream ->
-                    viewModel.importEncryptedBackup(passphrase, inputStream)
-                } ?: 0
+                if (passphrase.isBlank()) throw IllegalStateException("Missing passphrase; please retry")
+                val count = withContext(Dispatchers.IO) {
+                    val stream = contentResolver.openInputStream(uri)
+                        ?: throw IllegalArgumentException("Could not read encrypted file")
+                    stream.use { viewModel.importEncryptedBackup(passphrase, it) }
+                }
                 Toast.makeText(this@SettingsActivity, "Decrypted and imported $count notes", Toast.LENGTH_SHORT).show()
             } catch (e: Exception) {
                 Toast.makeText(this@SettingsActivity, "Decryption/import failed: ${e.message}", Toast.LENGTH_LONG).show()
@@ -298,10 +325,11 @@ class SettingsActivity : AppCompatActivity() {
     private fun importHeyTapFromUri(uri: Uri) {
         lifecycleScope.launch {
             try {
-                val jsonString = contentResolver.openInputStream(uri)?.use { inputStream ->
-                    inputStream.bufferedReader(Charsets.UTF_8).readText()
-                } ?: throw IllegalArgumentException("Could not read file")
-
+                val jsonString = withContext(Dispatchers.IO) {
+                    val stream = contentResolver.openInputStream(uri)
+                        ?: throw IllegalArgumentException("Could not read file")
+                    stream.use { it.bufferedReader(Charsets.UTF_8).readText() }
+                }
                 val count = viewModel.importHeyTapBackup(jsonString)
                 Toast.makeText(this@SettingsActivity, "Imported $count Realme/HeyTap notes", Toast.LENGTH_SHORT).show()
             } catch (e: Exception) {
@@ -310,25 +338,43 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
-    private fun promptPassphrase(isExport: Boolean, onConfirmed: (String) -> Unit) {
+    private fun promptTextInputDialog(
+        title: String,
+        message: String? = null,
+        initialValue: String = "",
+        hint: String? = null,
+        inputType: Int = InputType.TYPE_CLASS_TEXT,
+        positiveLabel: String = "Save",
+        onConfirmed: (String) -> Unit
+    ) {
         val input = EditText(this).apply {
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            hint = "Enter passphrase"
+            this.inputType = inputType
+            if (!hint.isNullOrBlank()) this.hint = hint
+            if (initialValue.isNotEmpty()) setText(initialValue)
         }
 
-        AlertDialog.Builder(this)
-            .setTitle(if (isExport) "Set Backup Passphrase" else "Enter Backup Passphrase")
+        val builder = AlertDialog.Builder(this)
+            .setTitle(title)
             .setView(input)
-            .setPositiveButton("OK") { _, _ ->
-                val pass = input.text.toString().trim()
-                if (pass.isNotBlank()) {
-                    onConfirmed(pass)
-                } else {
-                    Toast.makeText(this, "Passphrase cannot be empty", Toast.LENGTH_SHORT).show()
-                }
+            .setPositiveButton(positiveLabel) { _, _ ->
+                onConfirmed(input.text.toString().trim())
             }
             .setNegativeButton("Cancel", null)
-            .show()
+        if (!message.isNullOrBlank()) {
+            builder.setMessage(message)
+        }
+        builder.show()
+    }
+
+    private fun isAllowedEndpointUrl(url: String): Boolean {
+        val parsed = Uri.parse(url)
+        val scheme = parsed.scheme?.lowercase()
+        val host = parsed.host?.lowercase().orEmpty()
+        if (scheme == "https" && host.isNotEmpty()) return true
+        if (scheme == "http" && (host == "localhost" || host == "127.0.0.1" || host == "10.0.2.2" || host == "10.0.3.2" || host.endsWith(".local"))) {
+            return true
+        }
+        return false
     }
 
     private fun setupAiSettings() {
@@ -357,67 +403,64 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         binding.btnAiApiKey.setOnClickListener {
-            val input = EditText(this).apply {
+            promptTextInputDialog(
+                title = "AI API Key",
+                message = "Enter your API key. Leave blank and confirm to disable.",
+                hint = "Enter API key (e.g. sk-...)",
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-                hint = "Enter API key (e.g. sk-...)"
-            }
-            AlertDialog.Builder(this)
-                .setTitle("AI API Key")
-                .setMessage("Enter your API key. Leave blank and confirm to disable.")
-                .setView(input)
-                .setPositiveButton("Save") { _, _ ->
-                    val key = input.text.toString().trim()
-                    lifecycleScope.launch {
-                        prefsRepo.setAiApiKey(key)
-                        Toast.makeText(this@SettingsActivity, if (key.isBlank()) "AI helper disabled" else "API key saved", Toast.LENGTH_SHORT).show()
-                    }
+            ) { key ->
+                lifecycleScope.launch {
+                    prefsRepo.setAiApiKey(key)
+                    Toast.makeText(
+                        this@SettingsActivity,
+                        if (key.isBlank()) "AI helper disabled" else "API key saved",
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
-                .setNegativeButton("Cancel", null)
-                .show()
+            }
         }
 
         binding.btnAiEndpoint.setOnClickListener {
             lifecycleScope.launch {
                 val currentEndpoint = prefsRepo.aiEndpointFlow.first()
-                val input = EditText(this@SettingsActivity).apply {
+                promptTextInputDialog(
+                    title = "API Endpoint URL",
+                    message = "Use HTTPS for cloud endpoints, or http://localhost / 10.0.2.2 for local LLMs.",
+                    initialValue = currentEndpoint,
                     inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-                    setText(currentEndpoint)
-                }
-                AlertDialog.Builder(this@SettingsActivity)
-                    .setTitle("API Endpoint URL")
-                    .setMessage("Standard OpenAI chat completions compatible endpoint.")
-                    .setView(input)
-                    .setPositiveButton("Save") { _, _ ->
-                        val url = input.text.toString().trim()
-                        if (url.isNotBlank()) {
+                ) { url ->
+                    if (url.isNotBlank()) {
+                        if (!isAllowedEndpointUrl(url)) {
+                            Toast.makeText(
+                                this@SettingsActivity,
+                                "Remote endpoints must use HTTPS; cleartext HTTP is limited to localhost/10.0.2.2/*.local",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        } else {
                             lifecycleScope.launch { prefsRepo.setAiEndpoint(url) }
                         }
                     }
-                    .setNegativeButton("Cancel", null)
-                    .show()
+                }
             }
         }
 
         binding.btnAiModel.setOnClickListener {
             lifecycleScope.launch {
                 val currentModel = prefsRepo.aiModelFlow.first()
-                val input = EditText(this@SettingsActivity).apply {
-                    inputType = InputType.TYPE_CLASS_TEXT
-                    setText(currentModel)
-                }
-                AlertDialog.Builder(this@SettingsActivity)
-                    .setTitle("Model Name")
-                    .setMessage("e.g. gpt-4o-mini, deepseek-chat, llama-3.1-8b")
-                    .setView(input)
-                    .setPositiveButton("Save") { _, _ ->
-                        val model = input.text.toString().trim()
-                        if (model.isNotBlank()) {
-                            lifecycleScope.launch { prefsRepo.setAiModel(model) }
-                        }
+                promptTextInputDialog(
+                    title = "Model Name",
+                    message = "e.g. gpt-4o-mini, deepseek-chat, llama-3.1-8b",
+                    initialValue = currentModel
+                ) { model ->
+                    if (model.isNotBlank()) {
+                        lifecycleScope.launch { prefsRepo.setAiModel(model) }
                     }
-                    .setNegativeButton("Cancel", null)
-                    .show()
+                }
             }
         }
+    }
+
+    companion object {
+        private const val STATE_PENDING_PASSPHRASE = "state_pending_passphrase"
     }
 }

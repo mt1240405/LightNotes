@@ -3,9 +3,6 @@ package com.lightnotes.app.data
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
-import com.lightnotes.app.core.model.OutboxStatus
-import com.lightnotes.app.core.model.SyncEntityType
-import com.lightnotes.app.core.model.SyncOperation
 import com.lightnotes.app.core.model.SyncOutboxEvent
 
 @Entity(
@@ -27,20 +24,6 @@ data class SyncOutboxEntity(
     val payloadJson: String,
     val syncStatus: String = "PENDING"
 ) {
-    fun toDomain(): SyncOutboxEvent {
-        return SyncOutboxEvent(
-            eventId = eventId,
-            entityId = entityId,
-            entityType = try { SyncEntityType.valueOf(entityType) } catch (_: Exception) { SyncEntityType.NOTE },
-            operationType = try { SyncOperation.valueOf(operationType) } catch (_: Exception) { SyncOperation.UPDATE },
-            deviceId = deviceId,
-            localRevision = localRevision,
-            createdAtUtc = createdAtUtc,
-            payloadJson = payloadJson,
-            syncStatus = try { OutboxStatus.valueOf(syncStatus) } catch (_: Exception) { OutboxStatus.PENDING }
-        )
-    }
-
     companion object {
         fun fromDomain(event: SyncOutboxEvent): SyncOutboxEntity {
             return SyncOutboxEntity(

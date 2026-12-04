@@ -132,7 +132,8 @@
             android:layout_height="32dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="Previous match"
-            android:src="@drawable/ic_undo"
+            android:rotation="90"
+            android:src="@drawable/ic_arrow_back"
             app:tint="@color/text_primary" />
 
         <ImageButton
@@ -141,7 +142,8 @@
             android:layout_height="32dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="Next match"
-            android:src="@drawable/ic_redo"
+            android:rotation="-90"
+            android:src="@drawable/ic_arrow_back"
             app:tint="@color/text_primary" />
 
         <ImageButton
@@ -150,7 +152,7 @@
             android:layout_height="32dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="Close search"
-            android:src="@drawable/ic_delete"
+            android:src="@drawable/ic_close"
             app:tint="@color/text_hint" />
     </LinearLayout>
 

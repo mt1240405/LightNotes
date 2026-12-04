@@ -6,6 +6,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.lightnotes.app.core.markdown.MarkdownTextUtils
 
 @Database(
     entities = [
@@ -13,14 +14,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         NoteMetadataEntity::class,
         NoteFtsEntity::class,
         FolderEntity::class,
-        SyncOutboxEntity::class,
-        // Legacy entities preserved for backwards compatibility and zero data loss
-        NoteTagEntity::class,
-        NoteLinkEntity::class,
-        AttachmentEntity::class,
-        TodoEntity::class
+        SyncOutboxEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -32,22 +28,34 @@ abstract class AppDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
+        private fun existingColumns(db: SupportSQLiteDatabase, tableName: String): Set<String> {
+            val cols = mutableSetOf<String>()
+            db.query("PRAGMA table_info('$tableName')").use { cursor ->
+                val nameIdx = cursor.getColumnIndex("name")
+                if (nameIdx >= 0) {
+                    while (cursor.moveToNext()) {
+                        cols.add(cursor.getString(nameIdx))
+                    }
+                }
+            }
+            return cols
+        }
+
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                try {
+                val cols = existingColumns(db, "notes")
+                if ("isFavorite" !in cols) {
                     db.execSQL("ALTER TABLE notes ADD COLUMN isFavorite INTEGER NOT NULL DEFAULT 0")
-                } catch (_: Exception) {}
-                try {
+                }
+                if ("isLocked" !in cols) {
                     db.execSQL("ALTER TABLE notes ADD COLUMN isLocked INTEGER NOT NULL DEFAULT 0")
-                } catch (_: Exception) {}
-                try {
+                }
+                if ("tagsCsv" !in cols) {
                     db.execSQL("ALTER TABLE notes ADD COLUMN tagsCsv TEXT NOT NULL DEFAULT ''")
-                } catch (_: Exception) {}
+                }
 
                 db.execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts4(content=`notes`, title, content, tagsCsv)")
-                try {
-                    db.execSQL("INSERT INTO notes_fts(docid, title, content, tagsCsv) SELECT id, title, content, tagsCsv FROM notes")
-                } catch (_: Exception) {}
+                db.execSQL("INSERT INTO notes_fts(notes_fts) VALUES('rebuild')")
 
                 db.execSQL("""
                     CREATE TABLE IF NOT EXISTS note_tags (
@@ -125,11 +133,11 @@ abstract class AppDatabase : RoomDatabase() {
                     }
                 }
 
-                // Drop legacy triggers if present to avoid mutation conflicts during table recreation
-                try { db.execSQL("DROP TRIGGER IF EXISTS room_fts_content_sync_notes_fts_BEFORE_UPDATE") } catch (_: Exception) {}
-                try { db.execSQL("DROP TRIGGER IF EXISTS room_fts_content_sync_notes_fts_BEFORE_DELETE") } catch (_: Exception) {}
-                try { db.execSQL("DROP TRIGGER IF EXISTS room_fts_content_sync_notes_fts_AFTER_UPDATE") } catch (_: Exception) {}
-                try { db.execSQL("DROP TRIGGER IF EXISTS room_fts_content_sync_notes_fts_AFTER_INSERT") } catch (_: Exception) {}
+                // Drop legacy FTS triggers if present to avoid mutation conflicts during table recreation
+                db.execSQL("DROP TRIGGER IF EXISTS room_fts_content_sync_notes_fts_BEFORE_UPDATE")
+                db.execSQL("DROP TRIGGER IF EXISTS room_fts_content_sync_notes_fts_BEFORE_DELETE")
+                db.execSQL("DROP TRIGGER IF EXISTS room_fts_content_sync_notes_fts_AFTER_UPDATE")
+                db.execSQL("DROP TRIGGER IF EXISTS room_fts_content_sync_notes_fts_AFTER_INSERT")
 
                 db.execSQL("DROP TABLE IF EXISTS `notes_temp`")
                 db.execSQL("""
@@ -199,13 +207,11 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE `notes_temp` RENAME TO `notes`")
 
                 // Step 3: Backfill folder_global_id in notes from newly structured folders
-                try {
-                    db.execSQL("""
-                        UPDATE notes SET folder_global_id = (
-                            SELECT f.global_id FROM folders f WHERE f.id = notes.folderId
-                        ) WHERE folderId IS NOT NULL AND (folder_global_id IS NULL OR folder_global_id = '')
-                    """.trimIndent())
-                } catch (_: Exception) {}
+                db.execSQL("""
+                    UPDATE notes SET folder_global_id = (
+                        SELECT f.global_id FROM folders f WHERE f.id = notes.folderId
+                    ) WHERE folderId IS NOT NULL AND (folder_global_id IS NULL OR folder_global_id = '')
+                """.trimIndent())
 
                 // Step 4: Create sync_outbox table & indices
                 db.execSQL("""
@@ -225,20 +231,20 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_sync_outbox_syncStatus_createdAtUtc` ON `sync_outbox` (`syncStatus`, `createdAtUtc`)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_sync_outbox_entityId_localRevision` ON `sync_outbox` (`entityId`, `localRevision`)")
 
-                // Step 5: Ensure legacy tables indices are fully consistent
-                try {
+                // Step 5: Ensure legacy tables indices are consistent if tables exist
+                if (existingColumns(db, "note_tags").isNotEmpty()) {
                     db.execSQL("CREATE INDEX IF NOT EXISTS `index_note_tags_tag` ON `note_tags` (`tag`)")
                     db.execSQL("CREATE INDEX IF NOT EXISTS `index_note_tags_noteId` ON `note_tags` (`noteId`)")
+                }
+                if (existingColumns(db, "note_links").isNotEmpty()) {
                     db.execSQL("CREATE INDEX IF NOT EXISTS `index_note_links_sourceNoteId` ON `note_links` (`sourceNoteId`)")
                     db.execSQL("CREATE INDEX IF NOT EXISTS `index_note_links_targetTitle` ON `note_links` (`targetTitle`)")
-                } catch (_: Exception) {}
+                }
 
                 // Step 6: Refresh FTS virtual table
-                try {
-                    db.execSQL("DROP TABLE IF EXISTS `notes_fts`")
-                    db.execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS `notes_fts` USING FTS4(`title` TEXT NOT NULL, `content` TEXT NOT NULL, `tagsCsv` TEXT NOT NULL, content=`notes`)")
-                    db.execSQL("INSERT INTO `notes_fts`(`docid`, `title`, `content`, `tagsCsv`) SELECT `id`, `title`, `content`, `tagsCsv` FROM `notes` WHERE `deleted_at_utc` IS NULL")
-                } catch (_: Exception) {}
+                db.execSQL("DROP TABLE IF EXISTS `notes_fts`")
+                db.execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS `notes_fts` USING FTS4(`title` TEXT NOT NULL, `content` TEXT NOT NULL, `tagsCsv` TEXT NOT NULL, content=`notes`)")
+                db.execSQL("INSERT INTO `notes_fts`(`docid`, `title`, `content`, `tagsCsv`) SELECT `id`, `title`, `content`, `tagsCsv` FROM `notes` WHERE `deleted_at_utc` IS NULL")
             }
         }
 
@@ -292,26 +298,186 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Drop old FTS triggers & virtual table plus metadata before rebuilding folders/notes
+                db.execSQL("DROP TRIGGER IF EXISTS `room_fts_content_sync_notes_fts_BEFORE_UPDATE`")
+                db.execSQL("DROP TRIGGER IF EXISTS `room_fts_content_sync_notes_fts_BEFORE_DELETE`")
+                db.execSQL("DROP TRIGGER IF EXISTS `room_fts_content_sync_notes_fts_AFTER_UPDATE`")
+                db.execSQL("DROP TRIGGER IF EXISTS `room_fts_content_sync_notes_fts_AFTER_INSERT`")
+                db.execSQL("DROP TABLE IF EXISTS `notes_fts`")
+                db.execSQL("DROP TABLE IF EXISTS `note_metadata`")
+
+                // Step 1: Rebuild folders with updatedAt and indices
+                val folderCols = existingColumns(db, "folders")
+                val folderUpdatedExpr = if ("updatedAt" in folderCols) "COALESCE(NULLIF(updatedAt, 0), createdAt)" else "createdAt"
+                db.execSQL("DROP TABLE IF EXISTS `folders_v5`")
+                db.execSQL("""
+                    CREATE TABLE `folders_v5` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `global_id` TEXT NOT NULL DEFAULT '',
+                        `name` TEXT NOT NULL,
+                        `color` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        `deleted_at_utc` INTEGER,
+                        `revision` INTEGER NOT NULL DEFAULT 1,
+                        `sync_state` TEXT NOT NULL DEFAULT 'LOCAL_ONLY'
+                    )
+                """.trimIndent())
+                db.execSQL("""
+                    INSERT INTO `folders_v5` (`id`, `global_id`, `name`, `color`, `createdAt`, `updatedAt`, `deleted_at_utc`, `revision`, `sync_state`)
+                    SELECT `id`, `global_id`, `name`, `color`, `createdAt`, $folderUpdatedExpr, `deleted_at_utc`, `revision`, `sync_state` FROM `folders`
+                """.trimIndent())
+                db.execSQL("DROP TABLE `folders`")
+                db.execSQL("ALTER TABLE `folders_v5` RENAME TO `folders`")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_folders_global_id` ON `folders` (`global_id`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_folders_name` ON `folders` (`name`)")
+
+                // Step 2: Rebuild notes without deprecated duplicate columns, preserving all user notes
+                val noteCols = existingColumns(db, "notes")
+                val noteGlobalIdExpr = if ("uuid" in noteCols) {
+                    "CASE WHEN global_id IS NOT NULL AND length(global_id) > 0 THEN global_id ELSE uuid END"
+                } else {
+                    "global_id"
+                }
+                val noteDeletedAtExpr = if ("isDeleted" in noteCols) {
+                    "CASE WHEN deleted_at_utc IS NOT NULL THEN deleted_at_utc WHEN isDeleted = 1 THEN updatedAt ELSE NULL END"
+                } else {
+                    "deleted_at_utc"
+                }
+                db.execSQL("DROP TABLE IF EXISTS `notes_v5`")
+                db.execSQL("""
+                    CREATE TABLE `notes_v5` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `global_id` TEXT NOT NULL DEFAULT '',
+                        `title` TEXT NOT NULL,
+                        `content` TEXT NOT NULL,
+                        `folderId` INTEGER,
+                        `folder_global_id` TEXT,
+                        `isPinned` INTEGER NOT NULL,
+                        `isFavorite` INTEGER NOT NULL,
+                        `isArchived` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        `schema_version` INTEGER NOT NULL DEFAULT 1,
+                        `revision` INTEGER NOT NULL DEFAULT 1,
+                        `deleted_at_utc` INTEGER,
+                        `sync_state` TEXT NOT NULL DEFAULT 'LOCAL_ONLY'
+                    )
+                """.trimIndent())
+                db.execSQL("""
+                    INSERT INTO `notes_v5` (
+                        `id`, `global_id`, `title`, `content`, `folderId`, `folder_global_id`,
+                        `isPinned`, `isFavorite`, `isArchived`, `createdAt`, `updatedAt`,
+                        `schema_version`, `revision`, `deleted_at_utc`, `sync_state`
+                    )
+                    SELECT
+                        `id`, $noteGlobalIdExpr, `title`, `content`, `folderId`, `folder_global_id`,
+                        `isPinned`, `isFavorite`, `isArchived`, `createdAt`, `updatedAt`,
+                        `schema_version`, `revision`, $noteDeletedAtExpr, `sync_state`
+                    FROM `notes`
+                """.trimIndent())
+                db.execSQL("DROP TABLE `notes`")
+                db.execSQL("ALTER TABLE `notes_v5` RENAME TO `notes`")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_notes_global_id` ON `notes` (`global_id`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_notes_folder_global_id` ON `notes` (`folder_global_id`)")
+
+                // Step 3: Recreate clean note_metadata (without duplicate noteId index) & backfill accurately
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `note_metadata` (
+                        `noteId` INTEGER NOT NULL,
+                        `globalId` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `preview` TEXT NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        `isPinned` INTEGER NOT NULL,
+                        `isFavorite` INTEGER NOT NULL,
+                        `isArchived` INTEGER NOT NULL,
+                        `deletedAtUtc` INTEGER,
+                        `folderId` INTEGER,
+                        `folderGlobalId` TEXT,
+                        `checklistChecked` INTEGER NOT NULL,
+                        `checklistTotal` INTEGER NOT NULL,
+                        PRIMARY KEY(`noteId`),
+                        FOREIGN KEY(`noteId`) REFERENCES `notes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """.trimIndent())
+
+                db.query(
+                    "SELECT id, global_id, title, content, updatedAt, isPinned, isFavorite, isArchived, deleted_at_utc, folderId, folder_global_id FROM notes"
+                ).use { cursor ->
+                    val stmt = db.compileStatement(
+                        """
+                        INSERT OR REPLACE INTO `note_metadata` (
+                            `noteId`, `globalId`, `title`, `preview`, `updatedAt`, `isPinned`, `isFavorite`,
+                            `isArchived`, `deletedAtUtc`, `folderId`, `folderGlobalId`, `checklistChecked`, `checklistTotal`
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """.trimIndent()
+                    )
+                    try {
+                        while (cursor.moveToNext()) {
+                            val noteId = cursor.getLong(0)
+                            val globalId = cursor.getString(1) ?: ""
+                            val title = cursor.getString(2) ?: ""
+                            val content = cursor.getString(3) ?: ""
+                            val updatedAt = cursor.getLong(4)
+                            val isPinned = cursor.getLong(5)
+                            val isFavorite = cursor.getLong(6)
+                            val isArchived = cursor.getLong(7)
+                            val preview = MarkdownTextUtils.computePreview(content)
+                            val counts = MarkdownTextUtils.countCheckboxes(content)
+
+                            stmt.clearBindings()
+                            stmt.bindLong(1, noteId)
+                            stmt.bindString(2, globalId)
+                            stmt.bindString(3, title)
+                            stmt.bindString(4, preview)
+                            stmt.bindLong(5, updatedAt)
+                            stmt.bindLong(6, isPinned)
+                            stmt.bindLong(7, isFavorite)
+                            stmt.bindLong(8, isArchived)
+                            if (cursor.isNull(8)) stmt.bindNull(9) else stmt.bindLong(9, cursor.getLong(8))
+                            if (cursor.isNull(9)) stmt.bindNull(10) else stmt.bindLong(10, cursor.getLong(9))
+                            if (cursor.isNull(10)) stmt.bindNull(11) else stmt.bindString(11, cursor.getString(10))
+                            stmt.bindLong(12, counts.checked.toLong())
+                            stmt.bindLong(13, counts.total.toLong())
+                            stmt.executeInsert()
+                        }
+                    } finally {
+                        stmt.close()
+                    }
+                }
+
+                // Step 4: Recreate Room-managed FTS4 virtual table + sync triggers and rebuild index
+                db.execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS `notes_fts` USING FTS4(`title` TEXT NOT NULL, `content` TEXT NOT NULL, content=`notes`)")
+                db.execSQL("CREATE TRIGGER IF NOT EXISTS `room_fts_content_sync_notes_fts_BEFORE_UPDATE` BEFORE UPDATE ON `notes` BEGIN DELETE FROM `notes_fts` WHERE `docid`=OLD.`rowid`; END")
+                db.execSQL("CREATE TRIGGER IF NOT EXISTS `room_fts_content_sync_notes_fts_BEFORE_DELETE` BEFORE DELETE ON `notes` BEGIN DELETE FROM `notes_fts` WHERE `docid`=OLD.`rowid`; END")
+                db.execSQL("CREATE TRIGGER IF NOT EXISTS `room_fts_content_sync_notes_fts_AFTER_UPDATE` AFTER UPDATE ON `notes` BEGIN INSERT INTO `notes_fts`(`docid`, `title`, `content`) VALUES (NEW.`rowid`, NEW.`title`, NEW.`content`); END")
+                db.execSQL("CREATE TRIGGER IF NOT EXISTS `room_fts_content_sync_notes_fts_AFTER_INSERT` AFTER INSERT ON `notes` BEGIN INSERT INTO `notes_fts`(`docid`, `title`, `content`) VALUES (NEW.`rowid`, NEW.`title`, NEW.`content`); END")
+                db.execSQL("INSERT INTO `notes_fts`(`notes_fts`) VALUES('rebuild')")
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
-                val instance = Room.databaseBuilder(
+                INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     AppDatabase::class.java,
                     "light_notes_database"
                 )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .addCallback(object : Callback() {
                     override fun onOpen(db: SupportSQLiteDatabase) {
                         super.onOpen(db)
-                        try {
-                            db.query("PRAGMA cache_size = -1024;").close()
-                        } catch (_: Exception) {}
+                        db.query("PRAGMA cache_size = -1024;").use { cursor ->
+                            cursor.moveToFirst()
+                        }
                     }
                 })
                 .fallbackToDestructiveMigrationOnDowngrade()
                 .build()
-                INSTANCE = instance
-                instance
+                .also { INSTANCE = it }
             }
         }
     }

@@ -13,8 +13,8 @@ android {
         applicationId = "com.lightnotes.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "1.2.1"
+        versionCode = 7
+        versionName = "1.3.0"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -68,7 +68,6 @@ dependencies {
     implementation("androidx.constraintlayout:constraintlayout:2.1.4")
     implementation("androidx.recyclerview:recyclerview:1.3.2")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.4")
-    implementation("androidx.lifecycle:lifecycle-livedata-ktx:2.8.4")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.4")
     implementation("androidx.activity:activity-ktx:1.9.1")
 
@@ -85,9 +84,6 @@ dependencies {
     // Biometric
     implementation("androidx.biometric:biometric:1.1.0")
 
-    // DocumentFile for SAF backup / restore
-    implementation("androidx.documentfile:documentfile:1.0.1")
-
     // Room
     val roomVersion = "2.6.1"
     implementation("androidx.room:room-runtime:$roomVersion")
@@ -103,10 +99,8 @@ dependencies {
     implementation("io.noties.markwon:linkify:$markwonVersion")
     implementation("io.noties.markwon:image:$markwonVersion")
 
-    // Unit & Regression Tests (Robolectric + Espresso)
+    // Unit & Regression Tests (Robolectric)
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.18.1")
-    testImplementation("androidx.test.ext:junit:1.3.0")
-    testImplementation("androidx.test.espresso:espresso-core:3.6.1")
     testImplementation("androidx.test:core-ktx:1.6.1")
 }

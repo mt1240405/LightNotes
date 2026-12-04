@@ -170,7 +170,12 @@ class MetadataSplitAndLazyPreviewTest {
         sqlite.close()
 
         val migratedDb = Room.databaseBuilder(context, AppDatabase::class.java, "migration_v3_v4_test.db")
-            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4)
+            .addMigrations(
+                AppDatabase.MIGRATION_1_2,
+                AppDatabase.MIGRATION_2_3,
+                AppDatabase.MIGRATION_3_4,
+                AppDatabase.MIGRATION_4_5
+            )
             .allowMainThreadQueries()
             .build()
 
@@ -192,14 +197,24 @@ class MetadataSplitAndLazyPreviewTest {
 
         val openHelperDb = migratedDb.openHelper.readableDatabase
         openHelperDb.query("PRAGMA index_list('note_metadata')").use { cursor ->
-            var foundIndex = false
+            var hasDuplicateNoteIdIndex = false
             while (cursor.moveToNext()) {
                 if (cursor.getString(1) == "index_note_metadata_noteId") {
-                    foundIndex = true
+                    hasDuplicateNoteIdIndex = true
                     break
                 }
             }
-            assertTrue("Expected index_note_metadata_noteId to exist", foundIndex)
+            assertFalse("Redundant duplicate index_note_metadata_noteId should be removed in v5", hasDuplicateNoteIdIndex)
+        }
+        openHelperDb.query("PRAGMA index_list('notes')").use { cursor ->
+            var hasGlobalIdIndex = false
+            while (cursor.moveToNext()) {
+                if (cursor.getString(1) == "index_notes_global_id") {
+                    hasGlobalIdIndex = true
+                    break
+                }
+            }
+            assertTrue("Expected index_notes_global_id on notes table in v5", hasGlobalIdIndex)
         }
 
         migratedDb.close()
@@ -210,7 +225,6 @@ class MetadataSplitAndLazyPreviewTest {
     fun testDaoTransactionSyncKeepsNotesAndMetadataInSync(): Unit = runBlocking {
         val dao = db.noteDao()
         val note = NoteEntity(
-            uuid = UUID.randomUUID().toString(),
             globalId = "global-sync-1",
             title = "Sync Test",
             content = "Line 1\nLine 2",
@@ -261,7 +275,6 @@ class MetadataSplitAndLazyPreviewTest {
         val appDb = AppDatabase.getDatabase(context)
         val noteId = appDb.noteDao().insert(
             NoteEntity(
-                uuid = UUID.randomUUID().toString(),
                 globalId = "editor-lazy-1",
                 title = "Markdown Note",
                 content = "# Heading\n**Bold text**",

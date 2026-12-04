@@ -7,6 +7,7 @@ import com.lightnotes.app.core.model.Note
 import com.lightnotes.app.core.model.NoteMetadata
 import com.lightnotes.app.core.model.OutboxStatus
 import com.lightnotes.app.core.model.SyncEntityType
+import com.lightnotes.app.core.model.SyncJson
 import com.lightnotes.app.core.model.SyncOperation
 import com.lightnotes.app.core.model.SyncOutboxEvent
 import com.lightnotes.app.core.model.SyncState
@@ -23,7 +24,6 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 import java.util.UUID
 
 class LocalNoteRepository(
@@ -32,11 +32,22 @@ class LocalNoteRepository(
 ) : NoteRepository {
 
     private val noteDao = db.noteDao()
+    private val folderDao = db.folderDao()
     private val syncOutboxDao = db.syncOutboxDao()
 
-    private val json = Json {
-        ignoreUnknownKeys = true
-        encodeDefaults = true
+    private fun buildFtsPrefixQuery(cleanQuery: String): String? {
+        // If query includes wildcards/symbols like '_', '%', '#', '.', use escaped LIKE instead of FTS4
+        if (FTS_UNSUPPORTED_CHARS.containsMatchIn(cleanQuery)) return null
+        val tokens = ALNUM_TOKEN_REGEX.findAll(cleanQuery).map { it.value }.filter { it.isNotEmpty() }.toList()
+        if (tokens.isEmpty()) return null
+        return tokens.joinToString(" ") { "$it*" }
+    }
+
+    private fun escapeLike(raw: String): String {
+        return raw
+            .replace("\\", "\\\\")
+            .replace("%", "\\%")
+            .replace("_", "\\_")
     }
 
     override fun observeActiveNotes(): Flow<List<Note>> {
@@ -45,20 +56,8 @@ class LocalNoteRepository(
         }
     }
 
-    override fun observeArchivedNotes(): Flow<List<Note>> {
-        return noteDao.getArchivedNotes().map { entities ->
-            entities.map { it.toDomain() }
-        }
-    }
-
     override fun observeDeletedNotes(): Flow<List<Note>> {
         return noteDao.getDeletedNotes().map { entities ->
-            entities.map { it.toDomain() }
-        }
-    }
-
-    override fun observeFavoriteNotes(): Flow<List<Note>> {
-        return noteDao.getFavoriteNotes().map { entities ->
             entities.map { it.toDomain() }
         }
     }
@@ -75,19 +74,18 @@ class LocalNoteRepository(
         val flow = if (cleanQuery.isBlank()) {
             noteDao.getActiveNotes()
         } else {
-            val ftsQuery = cleanQuery.replace(Regex("[^a-zA-Z0-9_]"), " ").trim()
-            if (ftsQuery.isNotEmpty()) {
-                val wildcardQuery = ftsQuery.split(Regex("\\s+")).joinToString(" ") { "$it*" }
-                noteDao.searchNotesFts(wildcardQuery)
+            val ftsQuery = buildFtsPrefixQuery(cleanQuery)
+            if (ftsQuery != null) {
+                noteDao.searchNotesFts(ftsQuery)
             } else {
-                noteDao.searchNotesLike(cleanQuery)
+                noteDao.searchNotesLike(escapeLike(cleanQuery))
             }
         }
 
         return flow.map { entities ->
             val domainNotes = entities.map { it.toDomain() }
             SearchRanker.rankNotes(cleanQuery, domainNotes)
-        }
+        }.flowOn(Dispatchers.IO)
     }
 
     override fun observeActiveMetadata(): Flow<List<NoteMetadata>> =
@@ -114,12 +112,12 @@ class LocalNoteRepository(
         val flow = if (cleanQuery.isBlank()) {
             noteDao.observeActiveMetadata()
         } else {
-            val ftsQuery = cleanQuery.replace(NON_ALNUM_REGEX, " ").trim()
-            if (ftsQuery.isNotEmpty()) {
-                val wildcardQuery = ftsQuery.split(WHITESPACE_REGEX).joinToString(" ") { "$it*" }
-                noteDao.searchMetadataFts(wildcardQuery, cleanQuery)
+            val escaped = escapeLike(cleanQuery)
+            val ftsQuery = buildFtsPrefixQuery(cleanQuery)
+            if (ftsQuery != null) {
+                noteDao.searchMetadataFts(ftsQuery, escaped)
             } else {
-                noteDao.searchMetadataLike(cleanQuery)
+                noteDao.searchMetadataLike(escaped)
             }
         }
         return flow.map { list -> list.map { it.toDomain() } }.flowOn(Dispatchers.IO)
@@ -144,8 +142,54 @@ class LocalNoteRepository(
         noteDao.getNoteByGlobalId(globalId)?.toDomain()
     }
 
+    private suspend fun enqueueNoteOutboxEventLocked(
+        domain: Note,
+        operation: SyncOperation,
+        deviceId: String,
+        now: Long
+    ) {
+        val payloadJson = SyncJson.codec.encodeToString(domain)
+        if (operation != SyncOperation.CREATE && operation != SyncOperation.DELETE) {
+            // Preserve any un-synced CREATE event so downstream never sees an orphan UPDATE
+            val pendingCreate = syncOutboxDao.getPendingCreateEvent(domain.globalId)
+            if (pendingCreate != null) {
+                syncOutboxDao.insert(
+                    pendingCreate.copy(
+                        localRevision = domain.revision,
+                        createdAtUtc = now,
+                        payloadJson = payloadJson
+                    )
+                )
+                return
+            }
+        }
+
+        val event = SyncOutboxEvent(
+            eventId = UUID.randomUUID().toString(),
+            entityId = domain.globalId,
+            entityType = SyncEntityType.NOTE,
+            operationType = operation,
+            deviceId = deviceId,
+            localRevision = domain.revision,
+            createdAtUtc = now,
+            payloadJson = payloadJson,
+            syncStatus = OutboxStatus.PENDING
+        )
+        syncOutboxDao.insert(SyncOutboxEntity.fromDomain(event))
+        syncOutboxDao.coalescePendingEvents(domain.globalId, event.eventId)
+
+        val totalOutbox = syncOutboxDao.getOutboxCount()
+        if (totalOutbox > MAX_OUTBOX_EVENTS) {
+            syncOutboxDao.deleteOldestEvents(totalOutbox - MAX_OUTBOX_EVENTS)
+        }
+    }
+
     override suspend fun saveNote(note: Note): Note = withContext(Dispatchers.IO) {
-        db.withTransaction {
+        saveNoteWithOperation(note, null)
+    }
+
+    private suspend fun saveNoteWithOperation(note: Note, explicitOp: SyncOperation?): Note {
+        return db.withTransaction {
             val now = System.currentTimeMillis()
             val deviceId = deviceIdentityProvider.getOrGenerateDeviceId()
 
@@ -158,101 +202,135 @@ class LocalNoteRepository(
             val isNew = existing == null
             val newRevision = if (isNew) 1L else existing!!.revision + 1L
             val globalId = if (isNew) {
-                if (note.globalId.isNotBlank()) note.globalId else UUID.randomUUID().toString()
+                note.globalId.ifBlank { UUID.randomUUID().toString() }
             } else {
-                existing!!.globalId.ifBlank { existing.uuid.ifBlank { note.globalId } }
+                existing!!.globalId.ifBlank { note.globalId.ifBlank { UUID.randomUUID().toString() } }
             }
 
+            val resolvedFolderId = note.folderId ?: existing?.folderId
+                ?: note.folderGlobalId?.let { folderDao.getFolderByGlobalId(it)?.id }
+
             val updatedDomain = note.copy(
+                localId = existing?.id ?: 0L,
                 globalId = globalId,
+                folderId = resolvedFolderId,
+                createdAtUtc = existing?.createdAt ?: note.createdAtUtc,
                 updatedAtUtc = now,
                 revision = newRevision,
                 syncState = SyncState.PENDING_SYNC
             )
 
-            val entity = NoteEntity.fromDomain(updatedDomain).apply {
-                if (existing != null) {
-                    createdAt = existing.createdAt
-                }
-            }
-
-            val localId = noteDao.insert(entity)
-            val finalDomain = updatedDomain.copy(localId = localId)
-
-            // FTS update
-            if (finalDomain.deletedAtUtc == null) {
-                noteDao.updateFts(localId, finalDomain.title, finalDomain.content, "")
+            val entity = NoteEntity.fromDomain(updatedDomain)
+            val localId = if (isNew) {
+                noteDao.insert(entity)
             } else {
-                noteDao.deleteFts(localId)
+                noteDao.update(entity)
+                existing!!.id
             }
-
-            // Sync outbox write
-            val event = SyncOutboxEvent(
-                eventId = UUID.randomUUID().toString(),
-                entityId = globalId,
-                entityType = SyncEntityType.NOTE,
-                operationType = if (isNew) SyncOperation.CREATE else SyncOperation.UPDATE,
-                deviceId = deviceId,
-                localRevision = newRevision,
-                createdAtUtc = now,
-                payloadJson = json.encodeToString(finalDomain),
-                syncStatus = OutboxStatus.PENDING
-            )
-
-            syncOutboxDao.insert(SyncOutboxEntity.fromDomain(event))
-            syncOutboxDao.coalescePendingEvents(globalId, event.eventId)
+            val finalDomain = updatedDomain.copy(localId = localId)
+            val op = explicitOp ?: if (isNew) SyncOperation.CREATE else SyncOperation.UPDATE
+            enqueueNoteOutboxEventLocked(finalDomain, op, deviceId, now)
 
             finalDomain
         }
     }
 
-    override suspend fun togglePin(globalId: String): Note? = withContext(Dispatchers.IO) {
-        val note = getNoteByGlobalId(globalId) ?: return@withContext null
-        saveNote(note.copy(isPinned = !note.isPinned))
-    }
-
-    override suspend fun toggleFavorite(globalId: String): Note? = withContext(Dispatchers.IO) {
-        val note = getNoteByGlobalId(globalId) ?: return@withContext null
-        saveNote(note.copy(isFavorite = !note.isFavorite))
-    }
-
-    override suspend fun archiveNote(globalId: String): Note? = withContext(Dispatchers.IO) {
-        val note = getNoteByGlobalId(globalId) ?: return@withContext null
-        saveNote(note.copy(isArchived = true))
-    }
-
-    override suspend fun unarchiveNote(globalId: String): Note? = withContext(Dispatchers.IO) {
-        val note = getNoteByGlobalId(globalId) ?: return@withContext null
-        saveNote(note.copy(isArchived = false))
-    }
-
-    override suspend fun moveToTrash(globalId: String): Note? = withContext(Dispatchers.IO) {
-        val note = getNoteByGlobalId(globalId) ?: return@withContext null
-        saveNote(note.copy(deletedAtUtc = System.currentTimeMillis()))
-    }
-
-    override suspend fun restoreFromTrash(globalId: String): Note? = withContext(Dispatchers.IO) {
-        val note = getNoteByGlobalId(globalId) ?: return@withContext null
-        saveNote(note.copy(deletedAtUtc = null))
-    }
-
-    override suspend fun permanentlyDelete(globalId: String) = withContext(Dispatchers.IO) {
+    private suspend fun mutateExistingNote(
+        globalId: String,
+        operation: SyncOperation,
+        transform: suspend (Note, Long) -> Note
+    ): Note? = withContext(Dispatchers.IO) {
         db.withTransaction {
-            val entity = noteDao.getNoteByGlobalId(globalId)
-            if (entity != null) {
-                noteDao.delete(entity)
-                noteDao.deleteFts(entity.id)
+            val existing = noteDao.getNoteByGlobalId(globalId) ?: return@withTransaction null
+            val now = System.currentTimeMillis()
+            val deviceId = deviceIdentityProvider.getOrGenerateDeviceId()
+            val mutated = transform(existing.toDomain(), now).copy(
+                localId = existing.id,
+                globalId = existing.globalId,
+                createdAtUtc = existing.createdAt,
+                updatedAtUtc = now,
+                revision = existing.revision + 1L,
+                syncState = SyncState.PENDING_SYNC
+            )
+            noteDao.update(NoteEntity.fromDomain(mutated))
+            enqueueNoteOutboxEventLocked(mutated, operation, deviceId, now)
+            mutated
+        }
+    }
+
+    override suspend fun togglePin(globalId: String): Note? =
+        mutateExistingNote(globalId, SyncOperation.UPDATE) { note, _ ->
+            note.copy(isPinned = !note.isPinned)
+        }
+
+    override suspend fun toggleFavorite(globalId: String): Note? =
+        mutateExistingNote(globalId, SyncOperation.UPDATE) { note, _ ->
+            note.copy(isFavorite = !note.isFavorite)
+        }
+
+    override suspend fun archiveNote(globalId: String): Note? =
+        mutateExistingNote(globalId, SyncOperation.ARCHIVE) { note, _ ->
+            note.copy(isArchived = true, isPinned = false)
+        }
+
+    override suspend fun unarchiveNote(globalId: String): Note? =
+        mutateExistingNote(globalId, SyncOperation.RESTORE) { note, _ ->
+            note.copy(isArchived = false)
+        }
+
+    override suspend fun moveToTrash(globalId: String): Note? =
+        mutateExistingNote(globalId, SyncOperation.DELETE) { note, now ->
+            note.copy(deletedAtUtc = now, isPinned = false)
+        }
+
+    override suspend fun restoreFromTrash(globalId: String): Note? =
+        mutateExistingNote(globalId, SyncOperation.RESTORE) { note, _ ->
+            note.copy(deletedAtUtc = null, isArchived = false)
+        }
+
+    override suspend fun setFolder(globalId: String, folderId: Long?, folderGlobalId: String?): Note? =
+        mutateExistingNote(globalId, SyncOperation.MOVE) { note, _ ->
+            val resolvedId = folderId ?: folderGlobalId?.let { folderDao.getFolderByGlobalId(it)?.id }
+            note.copy(folderId = resolvedId, folderGlobalId = folderGlobalId)
+        }
+
+    override suspend fun permanentlyDelete(globalId: String) {
+        withContext(Dispatchers.IO) {
+            db.withTransaction {
+                val entity = noteDao.getNoteByGlobalId(globalId)
+                if (entity != null) {
+                    val now = System.currentTimeMillis()
+                    val deviceId = deviceIdentityProvider.getOrGenerateDeviceId()
+                    val deletedDomain = entity.toDomain().copy(
+                        updatedAtUtc = now,
+                        deletedAtUtc = entity.deletedAtUtc ?: now,
+                        revision = entity.revision + 1L,
+                        syncState = SyncState.PENDING_SYNC
+                    )
+                    noteDao.delete(entity)
+                    enqueueNoteOutboxEventLocked(deletedDomain, SyncOperation.DELETE, deviceId, now)
+                }
             }
         }
     }
 
-    override suspend fun emptyTrash() = withContext(Dispatchers.IO) {
-        db.withTransaction {
-            val trashed = noteDao.getAllNotesSync().filter { it.deletedAtUtc != null || it.isDeleted }
-            for (note in trashed) {
-                noteDao.deleteFts(note.id)
+    override suspend fun emptyTrash() {
+        withContext(Dispatchers.IO) {
+            db.withTransaction {
+                val trashed = noteDao.getDeletedNotesSync()
+                if (trashed.isEmpty()) return@withTransaction
+                val now = System.currentTimeMillis()
+                val deviceId = deviceIdentityProvider.getOrGenerateDeviceId()
+                for (entity in trashed) {
+                    val deletedDomain = entity.toDomain().copy(
+                        updatedAtUtc = now,
+                        revision = entity.revision + 1L,
+                        syncState = SyncState.PENDING_SYNC
+                    )
+                    enqueueNoteOutboxEventLocked(deletedDomain, SyncOperation.DELETE, deviceId, now)
+                }
+                noteDao.emptyTrash()
             }
-            noteDao.emptyTrash()
         }
     }
 
@@ -262,36 +340,63 @@ class LocalNoteRepository(
 
     override suspend fun importNotes(notes: List<Note>, folders: List<Folder>): Int = withContext(Dispatchers.IO) {
         db.withTransaction {
+            val now = System.currentTimeMillis()
+            val deviceId = deviceIdentityProvider.getOrGenerateDeviceId()
             var count = 0
+
+            // Map incoming folderGlobalId -> (resolvedLocalId, resolvedGlobalId) to prevent orphan notes
+            val folderResolution = mutableMapOf<String, Pair<Long, String>>()
             for (folder in folders) {
-                val existingFolder = db.folderDao().getFolderByGlobalId(folder.globalId)
-                    ?: db.folderDao().getFolderByName(folder.name)
-                if (existingFolder == null) {
-                    db.folderDao().insert(FolderEntity.fromDomain(folder))
+                val existingFolder = folderDao.getFolderByGlobalId(folder.globalId)
+                    ?: folderDao.getFolderByName(folder.name.trim())
+                if (existingFolder != null) {
+                    folderResolution[folder.globalId] = existingFolder.id to existingFolder.globalId
+                } else {
+                    val insertedFolderId = folderDao.insert(FolderEntity.fromDomain(folder))
+                    val createdFolder = folder.copy(localId = insertedFolderId)
+                    folderResolution[folder.globalId] = insertedFolderId to createdFolder.globalId
+                    val folderEvent = SyncOutboxEvent(
+                        eventId = UUID.randomUUID().toString(),
+                        entityId = createdFolder.globalId,
+                        entityType = SyncEntityType.FOLDER,
+                        operationType = SyncOperation.CREATE,
+                        deviceId = deviceId,
+                        localRevision = createdFolder.revision,
+                        createdAtUtc = now,
+                        payloadJson = SyncJson.codec.encodeToString(createdFolder),
+                        syncStatus = OutboxStatus.PENDING
+                    )
+                    syncOutboxDao.insert(SyncOutboxEntity.fromDomain(folderEvent))
                 }
             }
 
-            for (note in notes) {
+            for (rawNote in notes) {
+                val resolvedPair = rawNote.folderGlobalId?.let { fgId ->
+                    folderResolution[fgId] ?: folderDao.getFolderByGlobalId(fgId)?.let { it.id to it.globalId }
+                }
+                val note = if (resolvedPair != null) {
+                    rawNote.copy(folderId = resolvedPair.first, folderGlobalId = resolvedPair.second)
+                } else {
+                    rawNote.copy(folderId = null, folderGlobalId = null)
+                }
+
                 val existingNote = noteDao.getNoteByGlobalId(note.globalId)
                 if (existingNote == null) {
-                    val entity = NoteEntity.fromDomain(note)
-                    val id = noteDao.insert(entity)
-                    if (note.deletedAtUtc == null) {
-                        noteDao.updateFts(id, note.title, note.content, "")
-                    }
+                    val toInsert = note.copy(syncState = SyncState.PENDING_SYNC)
+                    val id = noteDao.insert(NoteEntity.fromDomain(toInsert))
+                    val insertedDomain = toInsert.copy(localId = id)
+                    enqueueNoteOutboxEventLocked(insertedDomain, SyncOperation.CREATE, deviceId, now)
                     count++
-                } else {
-                    // Non-destructive: if incoming has newer updatedAt, update; otherwise preserve local
-                    if (note.updatedAtUtc > existingNote.updatedAt) {
-                        val merged = NoteEntity.fromDomain(
-                            note.copy(localId = existingNote.id, revision = existingNote.revision + 1)
-                        )
-                        noteDao.update(merged)
-                        if (merged.deletedAtUtc == null) {
-                            noteDao.updateFts(existingNote.id, merged.title, merged.content, "")
-                        }
-                        count++
-                    }
+                } else if (note.updatedAtUtc > existingNote.updatedAt) {
+                    val mergedDomain = note.copy(
+                        localId = existingNote.id,
+                        globalId = existingNote.globalId,
+                        revision = existingNote.revision + 1,
+                        syncState = SyncState.PENDING_SYNC
+                    )
+                    noteDao.update(NoteEntity.fromDomain(mergedDomain))
+                    enqueueNoteOutboxEventLocked(mergedDomain, SyncOperation.UPDATE, deviceId, now)
+                    count++
                 }
             }
             count
@@ -299,19 +404,21 @@ class LocalNoteRepository(
     }
 
     companion object {
-        private val NON_ALNUM_REGEX = Regex("[^a-zA-Z0-9_]")
-        private val WHITESPACE_REGEX = Regex("\\s+")
+        private const val MAX_OUTBOX_EVENTS = 5000
+        private val FTS_UNSUPPORTED_CHARS = Regex("[^\\p{L}\\p{Nd}\\s]")
+        private val ALNUM_TOKEN_REGEX = Regex("[\\p{L}\\p{Nd}]+")
 
         @Volatile
         private var INSTANCE: LocalNoteRepository? = null
 
         fun getInstance(context: Context): LocalNoteRepository {
             return INSTANCE ?: synchronized(this) {
-                val db = AppDatabase.getDatabase(context)
-                val deviceIdentityProvider = DeviceIdentityProvider.getInstance(context)
-                val instance = LocalNoteRepository(db, deviceIdentityProvider)
-                INSTANCE = instance
-                instance
+                INSTANCE ?: LocalNoteRepository(
+                    AppDatabase.getDatabase(context),
+                    DeviceIdentityProvider.getInstance(context)
+                ).also {
+                    INSTANCE = it
+                }
             }
         }
     }

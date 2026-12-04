@@ -19,7 +19,7 @@ import java.util.Date
 import java.util.Locale
 
 class NotesAdapter(
-    private val onNoteClicked: (NoteMetadata, View) -> Unit,
+    private val onNoteClicked: (NoteMetadata) -> Unit,
     private val onNoteLongClicked: (NoteMetadata) -> Boolean
 ) : ListAdapter<NoteMetadata, NotesAdapter.NoteViewHolder>(NoteMetadataDiffCallback()) {
 
@@ -40,6 +40,30 @@ class NotesAdapter(
 
     val selectedNoteIds = MutableLongSet()
     var onSelectionChanged: ((count: Int) -> Unit)? = null
+
+    fun reconcileSelectionWithCurrentList() {
+        if (selectedNoteIds.isEmpty()) return
+        val activeIds = MutableLongSet(currentList.size)
+        for (item in currentList) activeIds.add(item.noteId)
+        val toRemove = MutableLongSet()
+        selectedNoteIds.forEach { id ->
+            if (!activeIds.contains(id)) toRemove.add(id)
+        }
+        if (toRemove.isNotEmpty()) {
+            selectedNoteIds.removeAll(toRemove)
+            onSelectionChanged?.invoke(selectedNoteIds.size)
+        }
+    }
+
+    fun restoreSelection(ids: LongArray, active: Boolean) {
+        selectedNoteIds.clear()
+        for (id in ids) selectedNoteIds.add(id)
+        isSelectionMode = active
+        if (itemCount > 0) {
+            notifyItemRangeChanged(0, itemCount, PAYLOAD_SELECTION)
+        }
+        onSelectionChanged?.invoke(selectedNoteIds.size)
+    }
 
     fun startSelection(noteId: Long) {
         selectedNoteIds.clear()
@@ -164,7 +188,7 @@ class NotesAdapter(
                 if (isSelectionMode) {
                     toggleSelection(item.noteId, pos)
                 } else {
-                    onNoteClicked(item, binding.cardNote)
+                    onNoteClicked(item)
                 }
             }
 
@@ -182,7 +206,7 @@ class NotesAdapter(
         }
 
         fun bind(item: NoteMetadata) {
-            binding.tvNoteTitle.text = if (item.title.isNotEmpty()) item.title else "Untitled Note"
+            binding.tvNoteTitle.text = if (item.title.isNotBlank()) item.title else "Untitled Note"
 
             if (item.preview.isNotEmpty()) {
                 binding.tvNotePreview.visibility = View.VISIBLE
@@ -200,6 +224,11 @@ class NotesAdapter(
                 val checked = item.checklistChecked
                 binding.layoutChecklistChip.visibility = View.VISIBLE
                 binding.tvChecklistProgress.text = "$checked/$totalChecklist"
+                val lp = binding.layoutChecklistChip.layoutParams as? ViewGroup.MarginLayoutParams
+                if (lp != null) {
+                    lp.marginEnd = if (item.isPinned) (18 * density).toInt() else 0
+                    binding.layoutChecklistChip.layoutParams = lp
+                }
                 if (checked == totalChecklist) {
                     binding.layoutChecklistChip.setBackgroundResource(R.drawable.bg_checklist_chip_done)
                     binding.tvChecklistProgress.setTextColor(checklistDoneTextColor)
